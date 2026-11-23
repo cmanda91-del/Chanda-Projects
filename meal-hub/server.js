@@ -299,9 +299,11 @@ async function handle(req, res) {
 
 
 // ---------- H&N feedback intake from the Google Sheet (Apps Script posts here with X-Intake-Key) ----------
+// SCI global categories 0–6.3 (SCZ Multi-Project FRM Guide v2.1). STOP categories keep only the DATIX / focal-point reference.
 const INTAKE_KEY = process.env.INTAKE_KEY || '';
-const HN_LOC = ['Lumezi Mission Hospital','Chanyalubwe HP','Kapongolo HP','Kazembe RHC','Kazonde HP','Sikatengwa HP','Zumwanda RHC','Community - Lumezi','Community - Chipangali','DHO / other'];
-const HN_FIELDS = ['channel','district','location','person','sex','age','disability','anonymous','route','component','collector'];
+const HN_STOP = ['5.1','5.2','5.3','5.4','6.2','6.3'];
+const HN_LEGACY = { C1: '1', C2: '0', C3: '3', C4: '4', C5: '4', C6: '5.3', C7: '5.2', C8: '5.1', C9: '6.1' };
+const HN_FIELDS = ['time','ftype','channel','project','org','province','district','ward','community','location','anonymous','sex','age','disability','relation','consent','route','ackHow','recvBy','recvPos','collector'];
 function keyOk(k) { const a = Buffer.from(String(k || '')), b = Buffer.from(INTAKE_KEY); return INTAKE_KEY.length >= 24 && a.length === b.length && crypto.timingSafeEqual(a, b); }
 async function intakeHN(req, res) {
   const cors = { 'Access-Control-Allow-Origin': '*' };
@@ -318,26 +320,31 @@ async function intakeHN(req, res) {
       if (bySrc.has(srcKey)) { out.id = bySrc.get(srcKey).id; out.status = 'already received'; results.push(out); continue; }
       const date = String(r.date || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) throw new Error('date received is missing or not a date');
       if (date > new Date(Date.now() + 864e5).toISOString().slice(0, 10)) throw new Error('date received is in the future');
-      const cm = String(r.cat || '').match(/^\s*(C[1-9])\b/); if (!cm) throw new Error('choose a category (C1-C9)');
-      const cat = cm[1], sens = cat === 'C7' || cat === 'C8';
-      const location = String(r.location || '').trim(); if (location && !HN_LOC.includes(location)) throw new Error('facility / location is not on the list');
-      if (!location) throw new Error('choose the facility / location');
-      const description = sens ? 'NONE' : String(r.description || '').trim().slice(0, 4000);
-      if (!description) throw new Error('add a short description');
+      const cm = String(r.cat || '').match(/^\s*(5\.[1-4]|6\.[1-3]|[0-4]|C[1-9])(?![\d.])/); if (!cm) throw new Error('choose a category (0 to 6.3)');
+      const cat = HN_LEGACY[cm[1]] || cm[1], stop = HN_STOP.includes(cat);
+      const location = String(r.location || '').trim(), community = String(r.community || '').trim(), district = String(r.district || '').trim();
+      if (!location && !community && !district) throw new Error('add the facility, community or district');
+      const description = stop ? 'NONE' : String(r.description || '').trim().slice(0, 4000);
+      if (!description) throw new Error('add a short summary');
+      const datix = stop ? String(r.datix || '').trim().slice(0, 80) : '';
       const yr = date.slice(0, 4); let mx = 0;
       for (const d of all) { const mm = String(d.id || '').match(/^OHNEZ-FRM-(\d{4})-(\d{4})$/); if (mm && mm[1] === yr && +mm[2] > mx) mx = +mm[2]; }
       const id = `OHNEZ-FRM-${yr}-${String(mx + 1).padStart(4, '0')}`;
-      const doc = { id, date, cat, description, srcKey, source: 'Google Sheet', received: now(), updated: now() };
+      const doc = { id, date, cat, description, srcKey, source: 'Google Sheet', received: now(), entered: now().slice(0, 10), updated: now() };
+      if (datix) doc.datix = datix;
       for (const f of HN_FIELDS) { const v = String(r[f] == null ? '' : r[f]).trim().slice(0, 200); if (v) doc[f] = v; }
+      if (!doc.project) doc.project = 'OHNEZ';
       if (!doc.district) doc.district = /Chipangali/.test(location) ? 'Chipangali' : 'Lumezi';
-      doc.escalation = sens ? 'Sensitive referral' : 'None';
+      if (!doc.province) doc.province = 'Eastern';
+      if (stop) doc.assigned = /^(5\.2|6\.3)$/.test(cat) ? 'Fraud / compliance focal point' : cat === '5.4' ? 'Security focal point' : 'Safeguarding focal point';
       sWrite('hnfrm/' + id, doc, false); all.push(doc); bySrc.set(srcKey, doc);
-      out.id = id; out.status = 'created';
+      out.id = id; out.status = 'created'; out.stop = stop;
     } catch (e) { out.error = e.message; }
     results.push(out);
   }
   const ids = Array.isArray(body.statusIds) ? body.statusIds.slice(0, 1000).map(String) : [];
-  const cases = {}; for (const id of ids) { const d = all.find(x => x.id === id); cases[id] = d ? { ack: d.ack || '', closed: d.closed || '', assigned: d.assigned || '' } : null; }
+  const cases = {};
+  for (const id of ids) { const d = all.find(x => x.id === id); cases[id] = d ? { ack: d.ack || '', closed: d.closed || '', notified: d.notified || '', responded: d.responded || '', assigned: d.assigned || '' } : null; }
   return send(res, 200, { results, cases }, cors);
 }
 
