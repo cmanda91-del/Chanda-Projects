@@ -41,7 +41,26 @@ const dp = (c, id) => cp(c) + '/' + id;
 const canWrite = () => S.user && (S.user.role === 'admin' || S.user.role === 'editor');
 const isAdmin = () => S.user && S.user.role === 'admin';
 const hidden = () => Array.isArray(S.cfg.hiddenResults) ? S.cfg.hiddenResults : [];
-const IND = () => (S.d.indicators || []).filter(i => !hidden().includes(i.result));
+const IND = () => deriveLinked(S.d.indicators || []).filter(i => !hidden().includes(i.result));
+/* linked indicators, calculated live exactly as in the classic Hub */
+const OUTSIDE_PROJECT = ['Eastern PHO', 'Ministry of Health'];
+function trainingStats() { const firstMonth = {}, ch = {};
+  for (const t of S.d.trainings || []) { if (t.type !== 'Clinical training') continue; const mo = num(t.month);
+    for (const p of t.participants || []) { if (!p.pid || OUTSIDE_PROJECT.includes(p.facility)) continue; if (mo && (!firstMonth[p.pid] || mo < firstMonth[p.pid])) firstMonth[p.pid] = mo; if (!mo && !(p.pid in firstMonth)) firstMonth[p.pid] = 0; }
+    if (mo) for (const p of t.participants || []) for (const sc of p.scores || []) if (typeof sc.pre === 'number' && typeof sc.post === 'number') (ch[mo] = ch[mo] || []).push((sc.post - sc.pre) * 100); }
+  return { firstMonth, ch }; }
+function deriveLinked(raw) {
+  const by = Object.fromEntries(raw.map(i => [i.code, i])), pm = latestDueMonth();
+  return raw.map(i => { if (!i.link) return i; const o = Object.assign({}, i), A = {}, N = {}, D = {};
+    if (i.link === 'g05') { const y = by['R2-13'], r = by['R2-15'], s2 = by['R1-27']; if (!(y && r && s2)) return i;
+      for (let m = 1; m <= 12; m++) { const a = num((y.actuals || {})[m]), b = num((r.actuals || {})[m]), dd = num((s2.actuals || {})[m]); N[m] = a !== null && b !== null ? a + b : null; D[m] = dd; A[m] = N[m] !== null && dd ? N[m] / dd : null; }
+      return Object.assign(o, { num: N, den: D, actuals: A, _derived: 'Calculated live: (MUAC yellow R2-13 + MUAC red R2-15) ÷ children screened with MUAC R1-27' }); }
+    if (i.link === 'trainedHCW') { const { firstMonth } = trainingStats(), vals = Object.values(firstMonth), last = Math.max(pm, ...vals, 0);
+      for (let m = 1; m <= 12; m++) A[m] = m <= last ? vals.filter(v => v === m).length : null;
+      const und = vals.filter(v => v === 0).length; return Object.assign(o, { actuals: A, _derived: 'Calculated live from the Trainings Tracker: unique health workers in clinical trainings, counted once in the month of their first training' + (und ? ` · ${und} in undated trainings not yet counted` : '') }); }
+    if (i.link === 'prepostChange') { const { ch } = trainingStats(); for (let m = 1; m <= 12; m++) A[m] = ch[m] && ch[m].length ? ch[m].reduce((a, b) => a + b, 0) / ch[m].length : null;
+      const all = [].concat(...Object.values(ch)); return Object.assign(o, { actuals: A, _cur: all.length ? all.reduce((a, b) => a + b, 0) / all.length : undefined, _n: all.length, _derived: `Calculated live from the Trainings Tracker: average post-test minus pre-test score (percentage points) across ${all.length} participant scores with both pre and post` }); }
+    return i; }); }
 
 function sorters(c) {
   const o = (a, b) => (num(a.order) ?? 99) - (num(b.order) ?? 99), n = (a, b) => (num(a.n) ?? 0) - (num(b.n) ?? 0);
@@ -95,6 +114,7 @@ function calc(i) {
   const t = num(i.target), b = num(i.baseline), red = i.direction === 'decrease' ? 'Above target' : 'Below target';
   if (nd) { r.cur = nd.reduce((s, x) => s + x[1], 0) / nd.reduce((s, x) => s + x[2], 0); }
   else if (vals.length) { r.cur = i.agg === 'sum' ? vals.reduce((s, x) => s + x[1], 0) : i.agg === 'latest' || i.agg === 'last' ? vals[vals.length - 1][1] : vals.reduce((s, x) => s + x[1], 0) / vals.length; }
+  if (i._cur !== undefined) r.cur = i._cur;
   if (Array.isArray(i.parts) && i.parts.length) { const pv = i.parts.filter(p => num(p.value) !== null); if (pv.length && i.partsAgg !== 'prepost') { r.cur = pv.reduce((s, p) => s + num(p.value), 0) / (i.partsAgg === 'sum' ? 1 : pv.length); r.partsAvg = true; } }
   if (num(i.curOverride) !== null) { r.cur = num(i.curOverride); r.partsAvg = false; }
   if (i.freq === 'survey') { r.status = 'survey'; r.label = 'Baseline / endline'; if (r.cur !== null && t) r.pctAnnual = r.cur / t; return r; }
@@ -114,7 +134,7 @@ function calc(i) {
     if (v <= t) { r.status = 'good'; r.label = 'On track'; } else if (v <= ceil) { r.status = 'warn'; r.label = 'Needs attention'; } else { r.status = 'bad'; r.label = red; } return r; }
   [r.status, r.label] = grade(r.ach); return r;
 }
-function fmt(i, v) { if (v === null || v === undefined || v === '') return '–'; if (i.unit === 'percent') return (v * 100).toFixed(1) + '%'; return (+v).toLocaleString('en-GB', { maximumFractionDigits: 1 }); }
+function fmt(i, v) { if (v === null || v === undefined || v === '') return '–'; if (i.unit === 'percent') return (v * 100).toFixed(1) + '%'; if (i.link === 'prepostChange') return (v > 0 ? '+' : '') + (+v).toFixed(1) + ' pts'; return (+v).toLocaleString('en-GB', { maximumFractionDigits: 1 }); }
 const pct = v => v === null || v === undefined || !isFinite(v) ? '–' : Math.round(v * 100) + '%';
 const TONE = { good: 'g', warn: 'a', bad: 'r' };
 const COLOR = { good: '#2E7D32', warn: '#F9A825', bad: '#C62828', nodata: '#9AA3AE', notarget: '#C5CBD3', survey: '#7E57C2' };
@@ -244,10 +264,10 @@ function openModal(html, wide) {
 }
 function closeModal() { MODAL_CHARTS.splice(0).forEach(c => c.destroy()); const m = $('#drill'); if (m) m.remove(); }
 function indDetail(id) {
-  const i = (S.d.indicators || []).find(x => x.id === id || x.code === id); if (!i) return; const c = calc(i), t = num(i.target), P = i.unit === 'percent';
+  const i = deriveLinked(S.d.indicators || []).find(x => x.id === id || x.code === id); if (!i) return; const c = calc(i), t = num(i.target), P = i.unit === 'percent';
   const ser = MN.map((_, k) => { const v = num((i.actuals || {})[k + 1]); return v === null ? null : P ? +(v * 100).toFixed(1) : v; });
   const mt = t === null ? null : i.agg === 'sum' ? t / 12 : t, tv = mt === null ? null : P ? +(mt * 100).toFixed(1) : +mt.toFixed(1);
-  const facts = [['Result', `${i.result} — ${RESULT_NAMES[i.result] || ''}`], ['Output', i.output], ['Definition', i.definition], ['Unit / aggregation', `${i.unit || ''} · ${i.agg || ''} · ${i.freqText || i.freq || ''}`], ['Baseline', i.baselineText || fmt(i, num(i.baseline))], ['Target', i.targetText || fmt(i, t)], ['Data source', i.dataSource], ['Means of verification', i.mov], ['Owner', i.owner], ['Data flag', typeof i.flag === 'string' ? i.flag : '']].filter(x => x[1]);
+  const facts = [['Result', `${i.result} — ${RESULT_NAMES[i.result] || ''}`], ['Output', i.output], ['Definition', i.definition], ['Unit / aggregation', `${i.unit || ''} · ${i.agg || ''} · ${i.freqText || i.freq || ''}`], ['Baseline', i.baselineText || fmt(i, num(i.baseline))], ['Target', i.targetText || fmt(i, t)], ['Data source', i.dataSource], ['Means of verification', i.mov], ['Owner', i.owner], ['How it is calculated', i._derived], ['Data flag', typeof i.flag === 'string' && !i._derived ? i.flag : '']].filter(x => x[1]);
   chartQueue = [];
   openModal(`<div class="row sp"><div><span class="chip p">${esc(i.code || i.id)}</span> ${chip(c.status, c.label)}</div></div><h2 style="margin-top:8px">${esc(i.name)}</h2>
    <div class="kpis" style="margin:10px 0"><div class="card kpi"><div class="v">${fmt(i, c.cur)}</div><div class="l">Current (${esc(i.agg || '')})</div></div><div class="card kpi"><div class="v">${fmt(i, t)}</div><div class="l">Annual target</div></div><div class="card kpi ${TONE[c.status] || ''}"><div class="v">${pct(c.ach)}</div><div class="l">Pace vs expected</div></div><div class="card kpi"><div class="v">${pct(c.pctAnnual)}</div><div class="l">Of annual target</div></div></div>
@@ -450,7 +470,7 @@ PAGES.iptt = () => {
     const cells = MN.map((_, k) => { const m = k + 1, v = num((i.actuals || {})[m]);
       const show = v === null ? '' : i.unit === 'percent' ? +(v * 100).toFixed(2) : v;
       return ed && !ratio && !i.link ? `<td class="cell"><input data-act="cell" data-iid="${esc(i.id)}" data-m="${m}" value="${show}" inputmode="decimal" aria-label="${esc(i.code)} ${MN[k]}"></td>` : `<td class="num">${v === null ? '' : fmt(i, v)}</td>`; }).join('');
-    html += `<tr><td class="nowrap click" data-act="ind" data-iid="${esc(i.id)}"><b style="color:var(--red)">${esc(i.code || i.id)}</b></td><td style="min-width:260px">${esc(i.name)}${i.flag ? ' <span title="Data flag: ' + esc(typeof i.flag === 'string' ? i.flag : 'to verify') + '" style="color:var(--a);cursor:help">⚑</span>' : ''}${ratio ? '<div class="small muted">Rate from numerator ÷ denominator</div>' : ''}</td><td class="num">${fmt(i, num(i.baseline))}</td><td class="num">${fmt(i, num(i.target))}</td>${cells}<td class="num"><b>${fmt(i, c.cur)}</b></td><td class="num">${pct(c.ach)}</td><td>${chip(c.status, c.label)}</td></tr>`;
+    html += `<tr><td class="nowrap click" data-act="ind" data-iid="${esc(i.id)}"><b style="color:var(--red)">${esc(i.code || i.id)}</b></td><td style="min-width:260px">${esc(i.name)}${i.flag ? ' <span title="Data flag: ' + esc(typeof i.flag === 'string' ? i.flag : 'to verify') + '" style="color:var(--a);cursor:help">⚑</span>' : ''}${i._derived ? '<div class="small muted">↻ ' + esc(i._derived.replace(/^Calculated live from the /, 'Live from ')) + '</div>' : ratio ? '<div class="small muted">Rate from numerator ÷ denominator</div>' : ''}</td><td class="num">${fmt(i, num(i.baseline))}</td><td class="num">${fmt(i, num(i.target))}</td>${cells}<td class="num"><b>${fmt(i, c.cur)}</b></td><td class="num">${pct(c.ach)}</td><td>${chip(c.status, c.label)}</td></tr>`;
     rows.push(Object.assign({ code: i.code, name: i.name, result: i.result, unit: i.unit, baseline: num(i.baseline), target: num(i.target), current: c.cur, pace: c.ach, status: c.label }, Object.fromEntries(MN.map((n, k) => [n, num((i.actuals || {})[k + 1])]))));
   }
   regTable('iptt', 'IPTT ' + YEAR, [['code', 'Code'], ['result', 'Result'], ['name', 'Indicator'], ['unit', 'Unit'], ['baseline', 'Baseline'], ['target', 'Target']].concat(MN.map(n => [n, n])).concat([['current', 'Current'], ['pace', 'Pace vs expected'], ['status', 'Status']]), rows);
