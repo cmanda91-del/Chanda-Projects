@@ -285,7 +285,7 @@ function trainingDetail(id) {
   const by = k => { const o = {}; ps.forEach(p => { const v = p[k] || '–'; o[v] = (o[v] || 0) + 1; }); return o; }; const f = by('facility'), sx = by('sex'); chartQueue = [];
   openModal(`<span class="chip p">${esc(TGROUPS.find(g => g[0] === tgroup(t))[1])}</span><h2 style="margin-top:8px">${esc(t.name || t.code)}</h2><p class="small muted">${esc(t.dates || '')}${t.venue ? ' · ' + esc(t.venue) : ''} · ${ps.length} participants${t.wpActivity ? ' · WP ' + esc(t.wpActivity) : ''}</p>
    <div class="grid g2">${ps.length ? `<div>${chartBox('mTf', { type: 'bar', data: { labels: Object.keys(f), datasets: [{ data: Object.values(f), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}</div><div>${chartBox('mTs', { type: 'doughnut', data: { labels: Object.keys(sx).map(k => ({ F: 'Female', M: 'Male' }[k] || k)), datasets: [{ data: Object.values(sx), backgroundColor: [PAL[0], PAL[1], PAL[2]] }] }, options: { cutout: '55%' } })}</div>` : ''}</div>
-   <div class="tbl-wrap" style="max-height:40vh;margin-top:10px"><table class="t"><thead><tr><th>#</th><th>Name</th><th>Sex</th><th>Designation</th><th>Facility / organisation</th>${ps.some(p => p.scores) ? '<th class="num">Pre</th><th class="num">Post</th>' : ''}</tr></thead><tbody>${ps.map((p, n) => { const sc = (p.scores || [])[0] || {}; return `<tr><td>${n + 1}</td><td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.designation)}</td><td>${esc(p.facility)}</td>${ps.some(q => q.scores) ? `<td class="num">${num(sc.pre) !== null ? Math.round(sc.pre * 100) + '%' : ''}</td><td class="num">${num(sc.post) !== null ? Math.round(sc.post * 100) + '%' : ''}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="7" class="empty">No participants recorded.</td></tr>'}</tbody></table></div>
+   <div class="tbl-wrap" style="max-height:40vh;margin-top:10px"><table class="t"><thead><tr><th>#</th><th>Name</th><th>Sex</th><th>Designation</th><th>Facility / organisation</th>${ps.some(p => p.mentoredIn) ? '<th>Mentored in</th>' : ''}${ps.some(p => p.scores) ? '<th class="num">Pre</th><th class="num">Post</th>' : ''}</tr></thead><tbody>${ps.map((p, n) => { const sc = (p.scores || [])[0] || {}; return `<tr><td>${n + 1}</td><td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.designation)}</td><td>${esc(p.facility)}</td>${ps.some(q => q.mentoredIn) ? `<td>${esc(p.mentoredIn || '')}</td>` : ''}${ps.some(q => q.scores) ? `<td class="num">${num(sc.pre) !== null ? Math.round(sc.pre * 100) + '%' : ''}</td><td class="num">${num(sc.post) !== null ? Math.round(sc.post * 100) + '%' : ''}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="7" class="empty">No participants recorded.</td></tr>'}</tbody></table></div>
    <p class="small muted">${esc(t.source || '')}</p>`, true);
 }
 
@@ -624,6 +624,41 @@ function tgroup(t) {
   if (/^(DRM|MAMI)/.test(c) || /meeting|review|at-risk mothers/i.test(n + ' ' + ty)) return 'meeting';
   return 'training';
 }
+/* mentorship by type and round: rounds are the visit months (participant 'mentoredIn'), numbered in date order per type */
+const MTYPES = ['HMS', 'HBS', 'BFHI', 'IMAM', 'RDQA', 'SQA'];
+const mType = t => { const c = String(t.code || t.id || '').toUpperCase().replace(/^MENT-?/, ''); return c === 'DQA' ? 'RDQA' : c; };
+function monthsIn(str, t) {
+  const out = []; String(str || '').split(/\s*(?:&|,|;|\band\b)\s*/i).forEach(x => { const m = x.match(/([A-Za-z]{3})[a-z]*\.?\s*(\d{4})?/); if (m && MN.indexOf(m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase()) >= 0) out.push([+(m[2] || YEAR), MN.indexOf(m[1].slice(0, 1).toUpperCase() + m[1].slice(1, 3).toLowerCase()) + 1]); });
+  if (!out.length && num(t.month)) out.push([YEAR, num(t.month)]); return out;
+}
+function mentorRounds() {
+  const rows = (S.d.trainings || []).filter(t => tgroup(t) === 'mentorship').map(t => {
+    const ps = Array.isArray(t.participants) ? t.participants : []; const visits = {};
+    ps.forEach(p => { const ms = monthsIn(p.mentoredIn || p.month || p.date, t); (ms.length ? ms : [[0, 0]]).forEach(([y, m]) => { const k = y * 100 + m; (visits[k] = visits[k] || []).push(p); }); });
+    const keys = Object.keys(visits).map(Number).sort((a, b) => a - b);
+    const rounds = keys.map((k, n) => ({ n: n + 1, label: k ? MN[(k % 100) - 1] + ' ' + Math.floor(k / 100) : 'Date not recorded', ps: visits[k], f: visits[k].filter(p => p.sex === 'F').length, m: visits[k].filter(p => p.sex === 'M').length }));
+    return { t, type: mType(t), name: t.name, unique: ps.length, contacts: rounds.reduce((s, r) => s + r.ps.length, 0), f: ps.filter(p => p.sex === 'F').length, m: ps.filter(p => p.sex === 'M').length, rounds };
+  });
+  return rows.sort((a, b) => (MTYPES.indexOf(a.type) + 1 || 99) - (MTYPES.indexOf(b.type) + 1 || 99));
+}
+function mentorBreakdown() {
+  const R = mentorRounds(); if (!R.length) return ''; const maxR = Math.max(...R.map(r => r.rounds.length));
+  const clinical = R.filter(r => ['HMS', 'HBS', 'BFHI', 'IMAM'].includes(r.type));
+  regTable('mentor_rounds', 'Mentorship by type and round', [['type', 'Type'], ['name', 'Mentorship'], ['unique', 'Health workers mentored'], ['contacts', 'Mentorship contacts']].concat([...Array(maxR)].flatMap((_, k) => [['r' + (k + 1) + 'l', 'Round ' + (k + 1) + ' month'], ['r' + (k + 1), 'Round ' + (k + 1) + ' mentees']])).concat([['f', 'Female'], ['m', 'Male']]),
+    R.map(r => Object.assign({ type: r.type, name: r.name, unique: r.unique, contacts: r.contacts, f: r.f, m: r.m }, Object.fromEntries(r.rounds.flatMap(x => [['r' + x.n + 'l', x.label], ['r' + x.n, x.ps.length]])))));
+  return `<div class="kpis" style="margin-bottom:12px">${clinical.map(r => `<div class="card kpi p click" data-act="tdetail" data-rid="${esc(r.t.id)}"><div class="v">${r.unique}</div><div class="l"><b>${esc(r.type)}</b> mentored · ${r.rounds.length} round${r.rounds.length === 1 ? '' : 's'} · ${r.contacts} contacts</div></div>`).join('')}</div>
+   <div class="grid g2" style="margin-bottom:12px"><div class="card"><h2>Mentees per round, by type</h2>${chartBox('mR', { type: 'bar', data: { labels: R.map(r => r.type), datasets: [...Array(maxR)].map((_, k) => ({ label: 'Round ' + (k + 1), data: R.map(r => r.rounds[k] ? r.rounds[k].ps.length : null), backgroundColor: PAL[k % PAL.length], borderRadius: 3 })) }, options: { onClick: (e, els) => { if (els.length) roundDetail(R[els[0].index].t.id, els[0].datasetIndex + 1); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; } } })}</div>
+   <div class="card"><h2>Mentorship by type and round <span class="small muted">· click a cell</span></h2><div class="toolbar" style="margin:0 0 6px"><span class="grow"></span>${exportBtns('mentor_rounds')}</div><div class="tbl-wrap" style="max-height:none"><table class="t"><thead><tr><th>Type</th>${[...Array(maxR)].map((_, k) => `<th class="num">Round ${k + 1}</th>`).join('')}<th class="num">Contacts</th><th class="num">Unique HCWs</th><th class="num">F / M</th></tr></thead><tbody>
+   ${R.map(r => `<tr><td class="click nowrap" data-act="tdetail" data-rid="${esc(r.t.id)}" title="${esc(r.name)}"><b>${esc(r.type)}</b></td>${[...Array(maxR)].map((_, k) => { const x = r.rounds[k]; return x ? `<td class="num click" data-act="round" data-rid="${esc(r.t.id)}" data-n="${x.n}"><b>${x.ps.length}</b> <span class="small muted">${esc(x.label.slice(0, 3))}</span></td>` : '<td class="num muted">–</td>'; }).join('')}<td class="num">${r.contacts}</td><td class="num"><b>${r.unique}</b></td><td class="num">${r.f} / ${r.m}</td></tr>`).join('')}
+   <tr class="grp"><td title="HMS, HBS, BFHI, IMAM">Clinical total</td>${[...Array(maxR)].map((_, k) => `<td class="num">${clinical.reduce((s, r) => s + (r.rounds[k] ? r.rounds[k].ps.length : 0), 0) || '–'}</td>`).join('')}<td class="num">${clinical.reduce((s, r) => s + r.contacts, 0)}</td><td class="num">${clinical.reduce((s, r) => s + r.unique, 0)}</td><td class="num">${clinical.reduce((s, r) => s + r.f, 0)} / ${clinical.reduce((s, r) => s + r.m, 0)}</td></tr></tbody></table></div>
+   <p class="small muted">A round is one mentorship visit month. Health workers mentored in two rounds count once in “Unique HCWs” and once per round in “Contacts”.</p></div></div>`;
+}
+function roundDetail(id, n) {
+  const r = mentorRounds().find(x => x.t.id === id); if (!r) return; const x = r.rounds[n - 1]; if (!x) return; const by = {}; x.ps.forEach(p => { by[p.facility || '–'] = (by[p.facility || '–'] || 0) + 1; }); chartQueue = [];
+  openModal(`<span class="chip p">${esc(r.type)} mentorship · Round ${n}</span><h2 style="margin-top:8px">${esc(r.name)} — ${esc(x.label)}</h2><p class="small muted">${x.ps.length} health workers · ${x.f} female, ${x.m} male</p>
+   ${chartBox('mRd', { type: 'bar', data: { labels: Object.keys(by), datasets: [{ data: Object.values(by), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}
+   <div class="tbl-wrap" style="max-height:40vh;margin-top:10px"><table class="t"><thead><tr><th>#</th><th>Name</th><th>Sex</th><th>Designation</th><th>Facility</th><th>Mentored in</th></tr></thead><tbody>${x.ps.map((p, k) => `<tr><td>${k + 1}</td><td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.designation)}</td><td>${esc(p.facility)}</td><td>${esc(p.mentoredIn || '')}</td></tr>`).join('')}</tbody></table></div>`, true);
+}
 PAGES.trainings = () => {
   const all = S.d.trainings || [], g = S.ui.tg || 'training', ts = all.filter(t => tgroup(t) === g);
   const cnt = t => num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : null) ?? num(t.trained) ?? 0;
@@ -636,7 +671,7 @@ PAGES.trainings = () => {
     const av = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; return [t.code || t.id, av(pre), av(post)]; }).filter(x => x[1] !== null || x[2] !== null);
   const label = TGROUPS.find(x => x[0] === g)[1];
   const rows = ts.map(t => Object.assign({}, t, { _n: cnt(t), _when: t.date || val(t.dates) || (num(t.month) ? MN[num(t.month) - 1] : ''), _mod: val(t.modules), _f: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'F').length : '') , _m: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'M').length : '') }));
-  return ph('Trainings, Mentorships & Meetings', `${all.length} activities · ${all.reduce((s, t) => s + cnt(t), 0).toLocaleString()} participants in total`, canWrite() ? `<button class="btn pri" data-act="new" data-coll="trainings">+ Add</button>` : '') + tabs +
+  return ph('Trainings, Mentorships & Meetings', `${all.length} activities · ${all.reduce((s, t) => s + cnt(t), 0).toLocaleString()} participants in total`, canWrite() ? `<button class="btn pri" data-act="new" data-coll="trainings">+ Add</button>` : '') + tabs + (g === 'mentorship' ? mentorBreakdown() : '') +
     (ts.length ? `<div class="grid g2"><div class="card"><h2>${label}: participants by ${g === 'meeting' ? 'meeting' : 'course'}</h2>${chartBox('tC', { type: 'bar', data: { labels: byCode.map(x => x[0]), datasets: [{ label: 'Participants', data: byCode.map(x => x[1]), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { onClick: (e, els) => { if (els.length) trainingDetail(ts[els[0].index].id); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; }, plugins: { legend: { display: false } } } })}</div>
     <div class="card"><h2>${label}: participants by facility</h2>${chartBox('tF', { type: 'bar', data: { labels: Object.keys(facs), datasets: [{ label: 'Participants', data: Object.values(facs), backgroundColor: PAL[1], borderRadius: 3 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}</div>
     <div class="card"><h2>${label}: by sex</h2>${chartBox('tS', { type: 'doughnut', data: { labels: ['Female', 'Male'], datasets: [{ data: [sex.F, sex.M], backgroundColor: [PAL[0], PAL[1]] }] }, options: { cutout: '55%', plugins: { legend: { position: 'right' } } } })}</div>
@@ -755,6 +790,7 @@ const ACT = {
   ind: el => indDetail(el.dataset.iid),
   status: el => statusList(el.dataset.st || null, el.dataset.res || null),
   tdetail: el => trainingDetail(el.dataset.rid),
+  round: el => roundDetail(el.dataset.rid, +el.dataset.n),
   go: el => { location.hash = '#/' + el.dataset.to; },
   smt: () => smtReport().catch(e => { console.error(e); toast('Could not build the SMT report: ' + e.message); }),
   print: () => window.print(), pdf: () => exportPdf().catch(e => toast(e.message)),
