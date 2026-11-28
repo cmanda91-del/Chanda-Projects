@@ -67,6 +67,7 @@ function startLive() {
   es.onerror = () => { S.live = false; paintLive(); es.close(); setTimeout(startLive, 4000); };
 }
 async function applyChanges() {
+  if (CLASSIC[S.page]) { S.at = new Date(); paintLive(); return; } // keep pending; applied when leaving the embedded page
   const ps = [...pending]; pending.clear(); if (S.ui.editing) { ps.forEach(p => pending.add(p)); timer = setTimeout(applyChanges, 1500); return; }
   const jobs = new Set();
   for (const p of ps) {
@@ -191,12 +192,13 @@ async function boot() {
 
 /* ---------------- navigation ---------------- */
 const NAV = [
-  ['Monitor', [['dashboard', '▦', 'Dashboard'], ['visualizer', '📈', 'Data Visualizer'], ['iptt', '✎', 'Data Entry (IPTT)'], ['reports', '🗎', 'Reports']]],
+  ['Monitor', [['dashboard', '▦', 'Dashboard'], ['iptt', '✎', 'Data Entry (IPTT)'], ['reports', '🗎', 'Reports']]],
+  ['Analyse', [['an-viz', '📈', 'Data Visualizer'], ['an-show', '▶', 'Monthly Slideshow'], ['an-base', '🏥', 'Baseline Assessment'], ['an-reach', '👪', 'Total Reach'], ['visualizer', '📊', 'Quick Charts']]],
   ['Plan', [['logframe', '⧉', 'Logframe'], ['mealplan', '☰', 'MEAL Plan'], ['workplan', '▤', 'Work Plan'], ['calendar', '📅', 'MEAL Calendar']]],
   ['Quality & accountability', [['actions', '✔', 'Action Tracker'], ['frm', '💬', 'Feedback (FRM)'], ['dqa', '🔍', 'Data Quality (RDQA)'], ['sqa', '🩺', 'Service Quality (SQA)'], ['benchmarks', '★', 'Quality Benchmarks'], ['checklists', '☑', 'Checklists'], ['evidence', '📁', 'Evidence Readiness'], ['learning', '💡', 'Evaluations & Learning']]],
   ['People', [['trainings', '🎓', 'Trainings Tracker'], ['messages', '✉', 'Messaging'], ['staff', '👥', 'Staff']]],
   ['Data', [['importexport', '⇅', 'Import / Export'], ['admin', '⚙', 'Admin']]]];
-function route() { S.page = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0]; if (!PAGES[S.page]) S.page = 'dashboard'; S.ui.q = ''; render(); window.scrollTo(0, 0); }
+function route() { S.page = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0]; if (!PAGES[S.page]) S.page = 'dashboard'; S.ui.q = ''; render(); window.scrollTo(0, 0); if (pending.size && !CLASSIC[S.page]) applyChanges(); }
 window.addEventListener('hashchange', route);
 function shell(inner) {
   const nav = NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.filter(x => x[0] !== 'admin' || isAdmin()).map(([k, ic, l]) => `<a href="#/${k}" class="${S.page === k ? 'on' : ''}"><i>${ic}</i>${l}</a>`).join('')).join('');
@@ -380,6 +382,15 @@ async function drawMap() {
   const m = L.map('map').setView([-12.42, 32.9], 9); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(m);
   FACILITIES.filter(f => f[1] !== null).forEach(([n, la, lo]) => { L.circle([la, lo], { radius: 10000, color: '#DA291C', weight: 1, fillOpacity: .04 }).addTo(m); L.circle([la, lo], { radius: 5000, color: '#DA291C', weight: 1, fillOpacity: .07 }).addTo(m); L.circleMarker([la, lo], { radius: 8, color: '#fff', weight: 2, fillColor: '#DA291C', fillOpacity: 1 }).addTo(m).bindPopup('<b>' + esc(n) + '</b>'); });
 }
+
+/* ---- Analyse: the classic Hub's own analysis tools, embedded unchanged (same data, same login) ---- */
+const CLASSIC = { 'an-viz': ['viz', 'Data Visualizer', 'Pivot tables, 25+ chart types, GIS map, saved charts and focus mode — the original Hub visualizer.'], 'an-show': ['show', 'Monthly Slideshow', 'Month-by-month slides of indicator performance for review meetings.'], 'an-base': ['base', 'Baseline Assessment', 'HF Rapid Assessment (March 2026) by section, with slideshow.'], 'an-reach': ['reach', 'Total Reach', 'People reached against targets by group.'] };
+const CLASSIC_CSS = '#side,#top,#foot,.foot,.banner,.gnav,.gbar{display:none!important}.app{grid-template-columns:minmax(0,1fr)!important;min-height:0!important}.main{max-width:none!important;padding:12px 16px!important}';
+Object.entries(CLASSIC).forEach(([k, [tab, title, sub]]) => {
+  PAGES[k] = () => ph(title, sub + ' <span class="small">(<a href="/classic#/' + encodeURIComponent(S.proj.id || 'ohnez') + '/' + tab + '" target="_blank" rel="noopener">open full screen ↗</a>)</span>') +
+    `<iframe id="classicFrame" title="${esc(title)}" src="/classic#/${encodeURIComponent(S.proj.id || 'ohnez')}/${tab}" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:1px solid var(--line);border-radius:var(--rad);background:#fff"></iframe>`;
+  AFTER[k] = () => { const f = $('#classicFrame'); if (!f) return; S.ui.frame = true; f.addEventListener('load', () => { try { const d = f.contentDocument; if (d && !d.getElementById('v2embed')) { const st = d.createElement('style'); st.id = 'v2embed'; st.textContent = CLASSIC_CSS; d.head.appendChild(st); } } catch (e) {} }); };
+});
 
 /* ---- Logframe / MEAL plan ---- */
 PAGES.logframe = () => {
