@@ -159,69 +159,114 @@ async function exportPdf() {
 }
 const exportBtns = id => `<button class="btn sm" data-act="xlsx" data-id="${id}">⬇ Excel</button><button class="btn sm" data-act="csv" data-id="${id}">⬇ CSV</button>`;
 
-/* ---------------- one-page SMT report (vector PDF, always one A4 page) ---------------- */
+/* ---------------- one-page SMT report (vector PDF, one A4 page, key messages only) ---------------- */
 async function smtReport() {
   toast('Building SMT report…'); await loadScript(JSPDF_SRC);
-  const { jsPDF } = window.jspdf; const d = new jsPDF({ unit: 'mm', format: 'a4' }); const W = 210, M = 12, CW = W - 2 * M;
-  const per = S.ui.rper || 'Y', perL = { Q1: 'Q1 (Jan–Mar)', Q2: 'Q2 (Apr–Jun)', Q3: 'Q3 (Jul–Sep)', Q4: 'Q4 (Oct–Dec)', S1: 'Semi-annual 1 (Jan–Jun)', S2: 'Semi-annual 2 (Jul–Dec)', Y: 'Year to date' }[per];
-  const ind = IND().filter(i => i.freq !== 'survey'), cs = ind.map(i => [i, calc(i)]); const k = s => cs.filter(x => x[1].status === s).length;
-  const RGB = { good: [46, 125, 50], warn: [240, 173, 0], bad: [198, 40, 40], nodata: [160, 170, 180], blue: [25, 118, 210], band: [227, 238, 249], ink: [38, 50, 63], mute: [100, 116, 139] };
-  const T = (txt, x, y, o = {}) => { d.setFont('helvetica', o.b ? 'bold' : 'normal'); d.setFontSize(o.s || 8); d.setTextColor(...(o.c || RGB.ink)); const lines = o.w ? d.splitTextToSize(String(txt), o.w).slice(0, o.max || 99) : [String(txt)]; d.text(lines, x, y, { align: o.a || 'left' }); return lines.length; };
-  const fix = s => String(s ?? '').replace(/[–—]/g, '-').replace(/[≥]/g, '>=').replace(/[≤]/g, '<=').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '');
-  const H = (txt, y) => { d.setFillColor(...RGB.band); d.rect(M, y - 4.2, CW, 6, 'F'); T(fix(txt), M + 2, y, { b: 1, s: 9, c: [31, 59, 87] }); return y + 5; };
-  // header
-  d.setFillColor(...RGB.band); d.rect(0, 0, W, 24, 'F'); d.setFillColor(...RGB.blue); d.rect(0, 24, W, 1, 'F');
-  T('OHNEZ - Senior Management Team (SMT) Summary', M, 10, { b: 1, s: 14, c: [31, 59, 87] });
-  T(fix(`${S.proj.full || 'LDSC OHNEZ - Optimizing Health and Nutrition in Eastern Zambia'} | ${S.proj.location || 'Lumezi District'}`), M, 15.5, { s: 8, c: RGB.mute });
-  T(fix(`Period: ${perL} ${YEAR} | Data through ${MN[(latestDueMonth() || 1) - 1]} ${YEAR} | Prepared ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} by ${S.user.name || S.user.username}`), M, 20.5, { s: 8, c: RGB.mute });
-  // KPI boxes
-  let y = 30; const tg = g => (S.d.trainings || []).filter(t => tgroup(t) === g).reduce((s, t) => s + (num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : 0) ?? 0), 0);
-  const openA = (S.d.actions || []).filter(a => !closedStatus(a.status)), fb = S.hn.concat(S.d.frm || []);
-  const kp = [[k('good'), 'On track', RGB.good], [k('warn'), 'Needs attention', RGB.warn], [k('bad'), 'Off track', RGB.bad], [k('nodata'), 'Awaiting data', RGB.nodata], [tg('training'), 'Trained', RGB.blue], [tg('mentorship'), 'Mentored', RGB.blue], [openA.length, `Open actions (${openA.filter(overdue).length} overdue)`, openA.filter(overdue).length ? RGB.bad : RGB.blue], [fb.length, `Feedback cases (${fb.filter(f => !f.closed).length} open)`, RGB.blue]];
-  const bw = (CW - 7 * 2) / 8; kp.forEach(([v, l, col], j) => { const x = M + j * (bw + 2); d.setDrawColor(220, 228, 236); d.setFillColor(255, 255, 255); d.rect(x, y, bw, 15, 'FD'); d.setFillColor(...col); d.rect(x, y, 1.2, 15, 'F');
-    T(Number(v).toLocaleString('en-GB'), x + 3, y + 7, { b: 1, s: 13 }); T(fix(l), x + 3, y + 11.5, { s: 6.2, c: RGB.mute, w: bw - 4, max: 2 }); });
-  y += 21;
-  // pace by result (bars with values)
-  y = H('1. Performance by result (average pace against expected target to date)', y);
-  const res = RESULTS.filter(r => !hidden().includes(r)).map(r => { const xs = cs.filter(x => x[0].result === r && x[1].ach !== null); return [r, xs.length ? xs.reduce((s, x) => s + Math.min(x[1].ach, 1.5), 0) / xs.length : null, xs.length, cs.filter(x => x[0].result === r && x[1].status === 'bad').length]; });
-  res.forEach(([r, v, n, off]) => { y += 6; T(fix(`${r}: ${RESULT_NAMES[r] || ''}`), M, y, { s: 7.8, w: 78, max: 1 }); const bx = M + 80, bL = 82; d.setFillColor(238, 242, 246); d.rect(bx, y - 3, bL, 3.6, 'F');
-    if (v !== null) { d.setFillColor(...(v >= S.cfg.green ? RGB.good : v >= S.cfg.amber ? RGB.warn : RGB.bad)); d.rect(bx, y - 3, Math.min(bL, bL * v / 1.2), 3.6, 'F'); }
-    d.setDrawColor(40, 40, 40); d.setLineDashPattern([0.6, 0.6], 0); d.line(bx + bL / 1.2, y - 3.6, bx + bL / 1.2, y + 1.2); d.setLineDashPattern([], 0);
-    T(v === null ? 'no data' : Math.round(v * 100) + '%', bx + bL + 2, y, { b: 1, s: 7.5 }); T(`${n} ind. | ${off} off track`, W - M, y, { s: 6.5, c: RGB.mute, a: 'right' }); });
-  y += 3; T('Dashed line = 100% of expected pace. Green >= ' + Math.round(S.cfg.green * 100) + '%, amber >= ' + Math.round(S.cfg.amber * 100) + '%.', M + 80, y + 1, { s: 6, c: RGB.mute }); y += 5;
-  // off-track table
-  y = H('2. Indicators needing SMT attention (most off track)', y);
-  const off = cs.filter(x => x[1].status === 'bad').sort((a, b) => (a[1].ach ?? 9) - (b[1].ach ?? 9)).slice(0, 10);
-  const col = [M, M + 15, M + 120, M + 145, M + 166];
-  y += 4; ['Code', 'Indicator', 'Current', 'Target', 'Pace'].forEach((h, j) => T(h, col[j], y, { b: 1, s: 7, c: RGB.mute })); 
-  off.forEach(([i, c]) => { y += 5; T(fix(i.code || i.id), col[0], y, { b: 1, s: 7.8 }); T(fix(i.name), col[1], y, { s: 7.8, w: 102, max: 1 }); T(fix(fmt(i, c.cur)), col[2], y, { s: 7.8 }); T(fix(fmt(i, num(i.target))), col[3], y, { s: 7.8 }); T(pct(c.ach), col[4], y, { b: 1, s: 7.8, c: RGB.bad }); });
-  if (!off.length) { y += 5; T('No indicators off track.', M, y, { s: 7.5 }); }
-  y += 6;
-  // two columns: achievements | quality & accountability
-  const yTop = y; const half = (CW - 6) / 2, X2 = M + half + 6;
-  d.setFillColor(...RGB.band); d.rect(M, y - 4.2, half, 6, 'F'); d.rect(X2, y - 4.2, half, 6, 'F'); T('3. Key achievements', M + 2, y, { b: 1, s: 9, c: [31, 59, 87] }); T('4. Quality & accountability', X2 + 2, y, { b: 1, s: 9, c: [31, 59, 87] });
-  let yl = y + 1; const best = cs.filter(x => x[1].status === 'good' && x[1].pctAnnual !== null).sort((a, b) => (b[1].pctAnnual || 0) - (a[1].pctAnnual || 0)).slice(0, 6);
-  const bul = (txt, x, yy, w) => { T('-', x, yy, { s: 7.8 }); return T(fix(txt), x + 2.5, yy, { s: 7.8, w: w - 3, max: 2 }); };
-  for (const [i, c] of best) { yl += 4.8; yl += (bul(`${i.code}: ${i.name} - ${fmt(i, c.cur)} (${pct(c.pctAnnual)} of annual target)`, M, yl, half) - 1) * 3.5; }
-  const tr = TGROUPS.map(([g, l]) => `${l.toLowerCase()} ${tg(g)}`).join(', '); yl += 4.8; yl += (bul(`Participants reached: ${tr}.`, M, yl, half) - 1) * 3.5;
-  let yr = y + 1; const dqa = (S.d.dqa || []).find(x => x.kind === 'district'), sq = (S.d.sqa || []).filter(x => x.kind !== 'domains' && num(x.average) !== null);
-  const bm = S.d.benchmarks || [], q = ['Q4', 'Q3', 'Q2', 'Q1'].find(qq => bm.some(b => (b.ratings || {})[qq])); const met = q ? bm.filter(b => /^met$/i.test((b.ratings || {})[q] || '')).length : 0;
-  const ql = [];
-  if (dqa) ql.push(`RDQA (district): reporting ${num(dqa.reporting) ?? '-'}%, completeness ${num(dqa.completeness) ?? '-'}%, timeliness ${num(dqa.timeliness) ?? '-'}%, accuracy ${num(dqa.accuracy) ?? '-'}%.`);
-  if (sq.length) ql.push(`SQA: average service quality ${(sq.reduce((s, x) => s + num(x.average), 0) / sq.length).toFixed(1)} / 5 across ${sq.length} facilities.`);
-  if (q) ql.push(`Quality benchmarks ${q}: ${met} of ${bm.length} met.`);
-  ql.push(`Feedback (FRM): ${fb.length} cases, ${fb.filter(f => !f.closed).length} open, ${fb.filter(f => STOP.includes(String(f.cat))).length} STOP referrals.`);
-  ql.push(`Action tracker: ${openA.length} open, ${openA.filter(overdue).length} overdue.`);
-  for (const t of ql) { yr += 4.8; yr += (bul(t, X2, yr, half) - 1) * 3.5; }
-  y = Math.max(yl, yr) + 6;
-  // priority actions
-  y = H('5. Priority actions for SMT follow-up', y);
-  const pa = openA.slice().sort((a, b) => (overdue(b) - overdue(a)) || String(a.deadline || '9').localeCompare(String(b.deadline || '9'))).slice(0, 14);
-  for (const a of pa) { if (y > 276) break; y += 5; T(fix(`${a.facility ? a.facility + ': ' : ''}${a.action || a.finding || ''}`), M, y, { s: 7.8, w: 138, max: 1 }); T(fix(a.owner || ''), M + 141, y, { s: 7, c: RGB.mute, w: 33, max: 1 }); T(fix(a.deadline ? fdate(a.deadline) : '-'), W - M, y, { s: 7.8, b: overdue(a) ? 1 : 0, c: overdue(a) ? RGB.bad : RGB.ink, a: 'right' }); }
-  if (!pa.length) { y += 5; T('No open actions.', M, y, { s: 7.5 }); }
-  // footer
-  d.setDrawColor(220, 228, 236); d.line(M, 286, W - M, 286); T('Source: OHNEZ MEAL Hub (live data). Save the Children International | The Hunger Project | LDS Charities', M, 290, { s: 6.5, c: RGB.mute }); T('Page 1 of 1', W - M, 290, { s: 6.5, c: RGB.mute, a: 'right' });
-  d.save(`OHNEZ_SMT_Report_${per}_${new Date().toISOString().slice(0, 10)}.pdf`); toast('SMT report downloaded');
+  const { jsPDF } = window.jspdf; const d = new jsPDF({ unit: 'mm', format: 'a4' }); const W = 210, M = 14, CW = W - 2 * M;
+  const C = { blue: [25, 118, 210], navy: [31, 59, 87], band: [232, 242, 252], line: [222, 230, 238], ink: [38, 50, 63], mute: [110, 125, 145], good: [46, 125, 50], warn: [224, 160, 0], bad: [198, 40, 40], grey: [170, 178, 188], soft: [246, 249, 252] };
+  const fix = s => String(s ?? '').replace(/[–—]/g, '-').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E -ÿ]/g, '');
+  const T = (txt, x, y, o = {}) => { d.setFont('helvetica', o.b ? 'bold' : 'normal'); d.setFontSize(o.s || 8.5); d.setTextColor(...(o.c || C.ink)); const lines = o.w ? d.splitTextToSize(fix(txt), o.w).slice(0, o.max || 99) : [fix(txt)]; d.text(lines, x, y, { align: o.a || 'left', lineHeightFactor: 1.25 }); return lines.length; };
+  const box = (x, y, w, h, fill, stroke) => { if (fill) d.setFillColor(...fill); if (stroke) d.setDrawColor(...stroke); d.roundedRect(x, y, w, h, 1.6, 1.6, fill && stroke ? 'FD' : fill ? 'F' : 'S'); };
+  const sec = (n, title, x, y, w) => { d.setFillColor(...C.blue); d.rect(x, y - 3.6, 1.2, 4.6, 'F'); T(`${n}  ${title}`, x + 3, y, { b: 1, s: 10, c: C.navy }); d.setDrawColor(...C.line); d.line(x, y + 2, x + w, y + 2); return y + 8; };
+  const per = S.ui.rper || 'Y', perL = { Q1: 'Q1 (Jan-Mar)', Q2: 'Q2 (Apr-Jun)', Q3: 'Q3 (Jul-Sep)', Q4: 'Q4 (Oct-Dec)', S1: 'Jan-Jun', S2: 'Jul-Dec', Y: 'Year to date' }[per];
+  const ind = IND().filter(i => i.freq !== 'survey'), cs = ind.map(i => [i, calc(i)]), k = st => cs.filter(x => x[1].status === st).length;
+  const rated = cs.filter(x => ['good', 'warn', 'bad'].includes(x[1].status)).length, onPct = rated ? k('good') / rated : 0;
+  const tg = g => (S.d.trainings || []).filter(t => tgroup(t) === g).reduce((s, t) => s + (num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : 0) ?? 0), 0);
+  const openA = (S.d.actions || []).filter(a => !closedStatus(a.status)), od = openA.filter(overdue).length, fb = S.hn.concat(S.d.frm || []);
+  const dqa = (S.d.dqa || []).find(x => x.kind === 'district'), sq = (S.d.sqa || []).filter(x => x.kind !== 'domains' && num(x.average) !== null), sqAvg = sq.length ? sq.reduce((s, x) => s + num(x.average), 0) / sq.length : null;
+  const res = RESULTS.filter(r => !hidden().includes(r)).map(r => { const xs = cs.filter(x => x[0].result === r && x[1].ach !== null); return { r, v: xs.length ? xs.reduce((s, x) => s + Math.min(x[1].ach, 1.5), 0) / xs.length : null, n: xs.length, off: cs.filter(x => x[0].result === r && x[1].status === 'bad').length }; });
+  const off = cs.filter(x => x[1].status === 'bad').sort((a, b) => (a[1].ach ?? 9) - (b[1].ach ?? 9));
+  const weakest = res.filter(x => x.v !== null).sort((a, b) => a.v - b.v)[0];
+  // ---- header
+  d.setFillColor(...C.band); d.rect(0, 0, W, 27, 'F'); d.setFillColor(...C.blue); d.rect(0, 27, W, 0.9, 'F');
+  T('SMT BRIEF', M, 9, { b: 1, s: 8, c: C.blue }); T('OHNEZ MEAL performance summary', M, 16, { b: 1, s: 16, c: C.navy });
+  T(`${perL} ${YEAR}  |  data through ${MN[(latestDueMonth() || 1) - 1]} ${YEAR}  |  ${S.proj.location || 'Lumezi District, Eastern Province'}`, M, 22.5, { s: 8, c: C.mute });
+  T(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), W - M, 9, { s: 8, c: C.mute, a: 'right' }); T(S.user.name || S.user.username, W - M, 13.5, { s: 8, c: C.mute, a: 'right' });
+  // ---- bottom line
+  let y = 34; const msg = `${Math.round(onPct * 100)}% of rated indicators are on track (${k('good')} of ${rated}); ${k('bad')} are off track${weakest ? `, mostly in ${weakest.r} (${Math.round(weakest.v * 100)}% of expected pace)` : ''}. ${od ? od + ' follow-up actions are overdue. ' : ''}${dqa && num(dqa.accuracy) !== null ? `Data accuracy is ${num(dqa.accuracy)}%` + (num(dqa.accuracy) < 90 ? ' and remains the main data-quality gap.' : '.') : ''}`;
+  d.setFillColor(...C.soft); d.setDrawColor(...C.line); const ml = d.splitTextToSize(fix(msg), CW - 30); const bh = Math.max(13, 6 + ml.length * 4.3);
+  box(M, y, CW, bh, C.soft, C.line); d.setFillColor(...C.blue); d.rect(M, y, 1.4, bh, 'F'); T('Bottom line', M + 5, y + 5.4, { b: 1, s: 9, c: C.blue }); T(msg, M + 27, y + 5.4, { s: 9, w: CW - 30 });
+  y += bh + 7;
+  // ---- KPI tiles (6)
+  const kp = [[Math.round(onPct * 100) + '%', 'indicators on track', onPct >= S.cfg.green ? C.good : onPct >= S.cfg.amber ? C.warn : C.bad], [k('bad'), 'indicators off track', k('bad') ? C.bad : C.good], [(tg('training') + tg('mentorship')).toLocaleString('en-GB'), 'trained + mentored', C.blue],
+    [dqa && num(dqa.accuracy) !== null ? num(dqa.accuracy) + '%' : '-', 'data accuracy (RDQA)', dqa && num(dqa.accuracy) >= 90 ? C.good : C.warn], [sqAvg !== null ? sqAvg.toFixed(1) + '/5' : '-', 'service quality (SQA)', sqAvg >= 4 ? C.good : sqAvg >= 3 ? C.warn : C.bad], [`${openA.length} / ${od}`, 'open / overdue actions', od ? C.bad : C.good]];
+  const tw = (CW - 5 * 3) / 6; kp.forEach(([v, l, col], j) => { const x = M + j * (tw + 3); box(x, y, tw, 18, [255, 255, 255], C.line); d.setFillColor(...col); d.rect(x, y + 15.8, tw, 2.2, 'F'); T(String(v), x + tw / 2, y + 8, { b: 1, s: 14, c: C.navy, a: 'center' }); T(l, x + tw / 2, y + 12.6, { s: 6.6, c: C.mute, a: 'center', w: tw - 3, max: 1 }); });
+  y += 29;
+  // ---- 1 | 2 : results (left) and indicators needing attention (right)
+  const LW = 78, RX = M + LW + 8, RW = CW - LW - 8; let yl = sec('1', 'Pace by result', M, y, LW), yr = sec('2', 'Indicators needing SMT attention', RX, y, RW);
+  res.forEach(x => { T(x.r, M, yl, { b: 1, s: 8.2 }); T(`${x.n} ind.${x.off ? ' | ' + x.off + ' off' : ''}`, M + LW, yl, { s: 7, c: C.mute, a: 'right' }); yl += 2;
+    d.setFillColor(236, 241, 246); d.roundedRect(M, yl, LW - 14, 3.6, 1.2, 1.2, 'F');
+    if (x.v !== null) { d.setFillColor(...(x.v >= S.cfg.green ? C.good : x.v >= S.cfg.amber ? C.warn : C.bad)); d.roundedRect(M, yl, Math.max(1.5, (LW - 14) * Math.min(x.v, 1.2) / 1.2), 3.6, 1.2, 1.2, 'F'); }
+    d.setDrawColor(60, 60, 60); d.setLineDashPattern([0.5, 0.5], 0); d.line(M + (LW - 14) / 1.2, yl - 0.8, M + (LW - 14) / 1.2, yl + 4.4); d.setLineDashPattern([], 0);
+    T(x.v === null ? 'n/a' : Math.round(x.v * 100) + '%', M + LW, yl + 3, { b: 1, s: 8.2, a: 'right' }); yl += 10.5; });
+  T('Bar = average pace vs expected target to date; dashed line = 100%.', M, yl - 1, { s: 6.4, c: C.mute, w: LW });
+  off.slice(0, 7).forEach(([i, c]) => { box(RX, yr - 3.8, RW, 8.6, [255, 255, 255], C.line); d.setFillColor(...C.bad); d.rect(RX, yr - 3.8, 1, 8.6, 'F');
+    T(i.code || i.id, RX + 3, yr, { b: 1, s: 7.8, c: C.navy }); T(String(i.name).replace(/^(Number|Percentage|Percent|Proportion|Total number) of /i, '').replace(/^./, m => m.toUpperCase()), RX + 17, yr, { s: 7.8, w: RW - 36, max: 1 }); T(`${fmt(i, c.cur)} vs target ${fmt(i, num(i.target))}`, RX + 17, yr + 3.6, { s: 6.8, c: C.mute });
+    T(i.direction === 'decrease' ? 'above limit' : pct(c.ach), RX + RW - 2, yr + 1.6, { b: 1, s: i.direction === 'decrease' ? 8 : 10, c: C.bad, a: 'right' }); if (i.direction !== 'decrease') T('of pace', RX + RW - 2, yr + 4.6, { s: 6, c: C.mute, a: 'right' }); yr += 11.6; });
+  if (!off.length) { T('No indicators are off track.', RX, yr, { s: 8.5 }); yr += 6; }
+  y = Math.max(yl, yr) + 7;
+  // ---- 3 | 4 : achievements and decisions/actions
+  yl = sec('3', 'Key achievements', M, y, LW); yr = sec('4', 'Priority follow-up for SMT', RX, y, RW);
+  const best = cs.filter(x => x[1].status === 'good' && x[1].pctAnnual !== null).sort((a, b) => (b[1].pctAnnual || 0) - (a[1].pctAnnual || 0)).slice(0, 3);
+  const ach = best.map(([i, c]) => `${i.code}: ${String(i.name).replace(/^(Number|Percentage|Percent|Proportion) of /i, '')} - ${fmt(i, c.cur)} (${pct(c.pctAnnual)} of annual target)`);
+  ach.push(`${tg('training')} trained, ${tg('mentorship')} mentored, ${tg('meeting')} attended review meetings.`);
+  ach.forEach(t => { d.setFillColor(...C.good); d.circle(M + 1, yl - 1.1, 0.9, 'F'); const n = T(t, M + 4, yl, { s: 7.8, w: LW - 4, max: 2 }); yl += n * 3.6 + 3.4; });
+  const pa = openA.slice().sort((a, b) => (overdue(b) - overdue(a)) || String(a.deadline || '9').localeCompare(String(b.deadline || '9'))).slice(0, 7);
+  pa.slice(0, 5).forEach(a => { const o = overdue(a); d.setFillColor(...(o ? C.bad : C.blue)); d.circle(RX + 1, yr - 1.1, 0.9, 'F'); const n = T(`${a.facility ? a.facility + ': ' : ''}${a.action || a.finding || ''}`, RX + 4, yr, { s: 7.8, w: RW - 26, max: 2 });
+    T(a.deadline ? fdate(a.deadline) : 'no date', RX + RW, yr, { s: 6.8, c: o ? C.bad : C.mute, b: o, a: 'right' }); T(String(a.owner || '').slice(0, 26), RX + 4, yr + n * 3.6, { s: 6.4, c: C.mute }); yr += n * 3.6 + 5.6; });
+  if (!pa.length) { T('No open actions.', RX, yr, { s: 8.5 }); yr += 6; }
+  y = Math.max(yl, yr) + 7;
+  // ---- 5 : quality & accountability (full width)
+  y = sec('5', 'Quality & accountability', M, y, CW);
+  const dims = [['reporting', 'Reporting'], ['completeness', 'Completeness'], ['timeliness', 'Timeliness'], ['accuracy', 'Accuracy']];
+  T('Data quality (RDQA, district)', M, y, { b: 1, s: 7.8, c: C.navy }); let yq = y + 4;
+  dims.forEach(([kk, l]) => { const v = dqa ? num(dqa[kk]) : null; T(l, M, yq + 2.6, { s: 7.4 }); d.setFillColor(236, 241, 246); d.roundedRect(M + 24, yq, 40, 3.4, 1.1, 1.1, 'F');
+    if (v !== null) { d.setFillColor(...(v >= 90 ? C.good : v >= 70 ? C.warn : C.bad)); d.roundedRect(M + 24, yq, Math.max(1.5, 40 * Math.min(v, 100) / 100), 3.4, 1.1, 1.1, 'F'); }
+    T(v === null ? '-' : v.toFixed(1) + '%', M + LW, yq + 2.8, { b: 1, s: 7.6, a: 'right' }); yq += 6.4; });
+  const bm = S.d.benchmarks || [], q = ['Q4', 'Q3', 'Q2', 'Q1'].find(qq => bm.some(b => (b.ratings || {})[qq])), met = q ? bm.filter(b => /^met$/i.test((b.ratings || {})[q] || '')).length : 0, part = q ? bm.filter(b => /partly/i.test((b.ratings || {})[q] || '')).length : 0;
+  const stops = fb.filter(f => STOP.includes(String(f.cat))).length;
+  const qt = [[sqAvg !== null ? sqAvg.toFixed(1) + ' / 5' : '-', `Service quality (SQA), ${sq.length} facilities`], [q ? `${met} met | ${part} partly` : '-', `Quality benchmarks${q ? ' ' + q : ''} (of ${bm.length})`], [`${fb.length} | ${fb.filter(f => !f.closed).length} open`, `Feedback cases${stops ? ', ' + stops + ' STOP referred' : ''}`], [`${openA.length} | ${od} overdue`, 'Action tracker items']];
+  const qw = (RW - 3) / 2; qt.forEach(([v, l], j) => { const x = RX + (j % 2) * (qw + 3), yy = y - 3.6 + Math.floor(j / 2) * 12.5; box(x, yy, qw, 10.5, C.soft, C.line); T(v, x + 3, yy + 4.6, { b: 1, s: 9.5, c: C.navy }); T(l, x + 3, yy + 8.6, { s: 6.6, c: C.mute, w: qw - 5, max: 1 }); });
+  yr = y + 22;
+  // ---- footer
+  d.setDrawColor(...C.line); d.line(M, 284, W - M, 284); T('Source: OHNEZ MEAL Hub (live). Save the Children | The Hunger Project | LDS Charities', M, 289, { s: 6.8, c: C.mute }); T('1 / 1', W - M, 289, { s: 6.8, c: C.mute, a: 'right' });
+  d.save(`OHNEZ_SMT_Brief_${per}_${new Date().toISOString().slice(0, 10)}.pdf`); toast('SMT report downloaded');
+}
+
+/* ---------------- drill-down: click anything to open more information ---------------- */
+let MODAL_CHARTS = [];
+function openModal(html, wide) {
+  closeModal(); const m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'drill';
+  m.innerHTML = `<div class="modal" style="max-width:${wide ? 1000 : 760}px"><div class="right"><button class="btn ghost sm" data-close>✕</button></div>${html}</div>`;
+  document.body.appendChild(m); m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) closeModal(); });
+  const q = chartQueue.splice(0); if (window.Chart) { const dark = document.documentElement.dataset.theme === 'dark';
+    for (const [id, cfg] of q) { const el = document.getElementById(id); if (!el) continue; const opts = Object.assign({ responsive: true, maintainAspectRatio: false }, cfg.options || {}); opts.plugins = Object.assign({}, opts.plugins, { datalabels: valueLabels(cfg, dark) }); opts.layout = { padding: { top: 18, right: 20 } }; MODAL_CHARTS.push(new window.Chart(el, Object.assign({}, cfg, { options: opts }))); } }
+}
+function closeModal() { MODAL_CHARTS.splice(0).forEach(c => c.destroy()); const m = $('#drill'); if (m) m.remove(); }
+function indDetail(id) {
+  const i = (S.d.indicators || []).find(x => x.id === id || x.code === id); if (!i) return; const c = calc(i), t = num(i.target), P = i.unit === 'percent';
+  const ser = MN.map((_, k) => { const v = num((i.actuals || {})[k + 1]); return v === null ? null : P ? +(v * 100).toFixed(1) : v; });
+  const mt = t === null ? null : i.agg === 'sum' ? t / 12 : t, tv = mt === null ? null : P ? +(mt * 100).toFixed(1) : +mt.toFixed(1);
+  const facts = [['Result', `${i.result} — ${RESULT_NAMES[i.result] || ''}`], ['Output', i.output], ['Definition', i.definition], ['Unit / aggregation', `${i.unit || ''} · ${i.agg || ''} · ${i.freqText || i.freq || ''}`], ['Baseline', i.baselineText || fmt(i, num(i.baseline))], ['Target', i.targetText || fmt(i, t)], ['Data source', i.dataSource], ['Means of verification', i.mov], ['Owner', i.owner], ['Data flag', typeof i.flag === 'string' ? i.flag : '']].filter(x => x[1]);
+  chartQueue = [];
+  openModal(`<div class="row sp"><div><span class="chip p">${esc(i.code || i.id)}</span> ${chip(c.status, c.label)}</div></div><h2 style="margin-top:8px">${esc(i.name)}</h2>
+   <div class="kpis" style="margin:10px 0"><div class="card kpi"><div class="v">${fmt(i, c.cur)}</div><div class="l">Current (${esc(i.agg || '')})</div></div><div class="card kpi"><div class="v">${fmt(i, t)}</div><div class="l">Annual target</div></div><div class="card kpi ${TONE[c.status] || ''}"><div class="v">${pct(c.ach)}</div><div class="l">Pace vs expected</div></div><div class="card kpi"><div class="v">${pct(c.pctAnnual)}</div><div class="l">Of annual target</div></div></div>
+   ${chartBox('mInd', { _pct: P, type: 'bar', data: { labels: MN, datasets: [{ label: 'Monthly value', data: ser, backgroundColor: PAL[0], borderRadius: 3, order: 2 }, { type: 'line', label: i.agg === 'sum' ? 'Monthly share of target' : 'Target', data: MN.map(() => tv), borderColor: '#333', borderDash: [6, 4], pointRadius: 0, order: 1 }] } })}
+   <table class="t" style="margin-top:10px"><tbody>${facts.map(([k, v]) => `<tr><th style="position:static;width:28%">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>
+   ${canWrite() ? `<div class="right" style="margin-top:10px"><a class="btn sm" href="#/iptt" data-close>Enter data in IPTT</a></div>` : ''}`, true);
+}
+function listDetail(title, rows) {
+  openModal(`<h2>${esc(title)}</h2><p class="small muted">${rows.length} indicator${rows.length === 1 ? '' : 's'} — click one for details.</p><div class="tbl-wrap" style="max-height:60vh"><table class="t"><thead><tr><th>Code</th><th>Indicator</th><th class="num">Current</th><th class="num">Target</th><th class="num">Pace</th><th>Status</th></tr></thead><tbody>${rows.map(([i, c]) => `<tr data-act="ind" data-iid="${esc(i.id)}" style="cursor:pointer"><td><b>${esc(i.code || i.id)}</b></td><td>${esc(i.name)}</td><td class="num">${fmt(i, c.cur)}</td><td class="num">${fmt(i, num(i.target))}</td><td class="num">${pct(c.ach)}</td><td>${chip(c.status, c.label)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">None</td></tr>'}</tbody></table></div>`, true);
+}
+const STL = { good: 'On track', warn: 'Needs attention', bad: 'Off track', nodata: 'Awaiting data', notarget: 'No target' };
+function statusList(st, res) { const cs = IND().filter(i => i.freq !== 'survey' && (!res || i.result === res)).map(i => [i, calc(i)]).filter(x => !st || x[1].status === st); listDetail((res ? res + ' · ' : '') + (st ? STL[st] : 'All indicators'), cs); }
+function trainingDetail(id) {
+  const t = (S.d.trainings || []).find(x => x.id === id); if (!t) return; const ps = Array.isArray(t.participants) ? t.participants : [];
+  const by = k => { const o = {}; ps.forEach(p => { const v = p[k] || '–'; o[v] = (o[v] || 0) + 1; }); return o; }; const f = by('facility'), sx = by('sex'); chartQueue = [];
+  openModal(`<span class="chip p">${esc(TGROUPS.find(g => g[0] === tgroup(t))[1])}</span><h2 style="margin-top:8px">${esc(t.name || t.code)}</h2><p class="small muted">${esc(t.dates || '')}${t.venue ? ' · ' + esc(t.venue) : ''} · ${ps.length} participants${t.wpActivity ? ' · WP ' + esc(t.wpActivity) : ''}</p>
+   <div class="grid g2">${ps.length ? `<div>${chartBox('mTf', { type: 'bar', data: { labels: Object.keys(f), datasets: [{ data: Object.values(f), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}</div><div>${chartBox('mTs', { type: 'doughnut', data: { labels: Object.keys(sx).map(k => ({ F: 'Female', M: 'Male' }[k] || k)), datasets: [{ data: Object.values(sx), backgroundColor: [PAL[0], PAL[1], PAL[2]] }] }, options: { cutout: '55%' } })}</div>` : ''}</div>
+   <div class="tbl-wrap" style="max-height:40vh;margin-top:10px"><table class="t"><thead><tr><th>#</th><th>Name</th><th>Sex</th><th>Designation</th><th>Facility / organisation</th>${ps.some(p => p.scores) ? '<th class="num">Pre</th><th class="num">Post</th>' : ''}</tr></thead><tbody>${ps.map((p, n) => { const sc = (p.scores || [])[0] || {}; return `<tr><td>${n + 1}</td><td>${esc(p.name)}</td><td>${esc(p.sex)}</td><td>${esc(p.designation)}</td><td>${esc(p.facility)}</td>${ps.some(q => q.scores) ? `<td class="num">${num(sc.pre) !== null ? Math.round(sc.pre * 100) + '%' : ''}</td><td class="num">${num(sc.post) !== null ? Math.round(sc.post * 100) + '%' : ''}</td>` : ''}</tr>`; }).join('') || '<tr><td colspan="7" class="empty">No participants recorded.</td></tr>'}</tbody></table></div>
+   <p class="small muted">${esc(t.source || '')}</p>`, true);
 }
 
 /* ---------------- charts ---------------- */
@@ -376,20 +421,20 @@ PAGES.dashboard = () => {
   const fb = S.hn.concat(S.d.frm || []), fbOpen = fb.filter(f => !f.closed).length;
   return '<div class="dash">' + ph('Dashboard', `${esc(S.proj.name || 'OHNEZ')} · ${ind.length} indicators · performance against ${YEAR} targets · data through ${MN[(latestDueMonth() || 1) - 1]} ${YEAR}`, `<button class="btn sm" data-act="smt">⬇ SMT report</button><button class="btn sm" data-act="pdf">⬇ PDF</button>`) +
   `<div class="kpis">
-   <div class="card kpi g"><div class="v">${cnt('good')}</div><div class="l">Indicators on track (≥${Math.round(S.cfg.green * 100)}%)</div></div>
-   <div class="card kpi a"><div class="v">${cnt('warn')}</div><div class="l">Need attention (${Math.round(S.cfg.amber * 100)}–${Math.round(S.cfg.green * 100) - 1}%)</div></div>
-   <div class="card kpi r"><div class="v">${cnt('bad')}</div><div class="l">Off track</div></div>
-   <div class="card kpi"><div class="v">${cnt('nodata')}</div><div class="l">Awaiting data</div></div>
+   <div class="card kpi g click" data-act="status" data-st="good"><div class="v">${cnt('good')}</div><div class="l">Indicators on track (≥${Math.round(S.cfg.green * 100)}%)</div></div>
+   <div class="card kpi a click" data-act="status" data-st="warn"><div class="v">${cnt('warn')}</div><div class="l">Need attention (${Math.round(S.cfg.amber * 100)}–${Math.round(S.cfg.green * 100) - 1}%)</div></div>
+   <div class="card kpi r click" data-act="status" data-st="bad"><div class="v">${cnt('bad')}</div><div class="l">Off track</div></div>
+   <div class="card kpi click" data-act="status" data-st="nodata"><div class="v">${cnt('nodata')}</div><div class="l">Awaiting data</div></div>
    ${TGROUPS.map(([k, l]) => { const xs = (S.d.trainings || []).filter(t => tgroup(t) === k); const n = xs.reduce((s, t) => s + (num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : 0) ?? 0), 0); return `<a href="#/trainings" data-act="tg" data-v="${k}" class="card kpi p" style="text-decoration:none;color:inherit"><div class="v">${n.toLocaleString()}</div><div class="l">${l}: participants (${xs.length})</div></a>`; }).join('')}
-   <div class="card kpi ${od.length ? 'r' : 'g'}"><div class="v">${open.length}</div><div class="l">Open actions · ${od.length} overdue</div></div>
-   <div class="card kpi ${fbOpen ? 'a' : 'g'}"><div class="v">${fb.length}</div><div class="l">Feedback cases · ${fbOpen} open</div></div>
+   <div class="card kpi click ${od.length ? 'r' : 'g'}" data-act="go" data-to="actions"><div class="v">${open.length}</div><div class="l">Open actions · ${od.length} overdue</div></div>
+   <div class="card kpi click ${fbOpen ? 'a' : 'g'}" data-act="go" data-to="frm"><div class="v">${fb.length}</div><div class="l">Feedback cases · ${fbOpen} open</div></div>
    </div>
   <div class="grid g2" style="margin-top:12px">
-   <div class="card"><h2>Average pace by result</h2>${chartBox('cRes', { _pct: true, type: 'bar', data: { labels: byRes.map(x => x[0]), datasets: [{ label: '% of expected pace', data: byRes.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: byRes.map(x => x[1] === null ? COLOR.nodata : x[1] >= S.cfg.green ? COLOR.good : x[1] >= S.cfg.amber ? COLOR.warn : COLOR.bad), borderRadius: 6 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw + '% (' + byRes[c.dataIndex][2] + ' indicators)' } } }, scales: { x: { suggestedMax: 120, ticks: { callback: v => v + '%' } } } } })}</div>
-   <div class="card"><h2>Indicator status</h2>${chartBox('cSt', { type: 'doughnut', data: { labels: stl, datasets: [{ data: st.map(cnt), backgroundColor: st.map(k => COLOR[k]), borderWidth: 0 }] }, options: { cutout: '62%', plugins: { legend: { position: 'right' } } } })}</div></div>
+   <div class="card"><h2>Average pace by result <span class="small muted">· click a bar</span></h2>${chartBox('cRes', { _pct: true, type: 'bar', data: { labels: byRes.map(x => x[0]), datasets: [{ label: '% of expected pace', data: byRes.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: byRes.map(x => x[1] === null ? COLOR.nodata : x[1] >= S.cfg.green ? COLOR.good : x[1] >= S.cfg.amber ? COLOR.warn : COLOR.bad), borderRadius: 6 }] }, options: { onClick: (e, els) => { if (els.length) statusList(null, byRes[els[0].index][0]); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; }, indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw + '% (' + byRes[c.dataIndex][2] + ' indicators) — click for list' } } }, scales: { x: { suggestedMax: 120, ticks: { callback: v => v + '%' } } } } })}</div>
+   <div class="card"><h2>Indicator status <span class="small muted">· click a slice</span></h2>${chartBox('cSt', { type: 'doughnut', data: { labels: stl, datasets: [{ data: st.map(cnt), backgroundColor: st.map(k => COLOR[k]), borderWidth: 0 }] }, options: { onClick: (e, els) => { if (els.length) statusList(st[els[0].index]); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; }, cutout: '62%', plugins: { legend: { position: 'right' } } } })}</div></div>
   <div class="grid g2" style="margin-top:12px">
-   <div class="card"><h2>Most off-track indicators</h2>${off.length ? `<div class="fitlist"><table class="t"><tbody>${off.map(([i, c]) => `<tr><td><b>${esc(i.code || i.id)}</b> ${esc(i.name)}<div class="small muted">${esc(i.result)} · ${fmt(i, c.cur)} vs target ${fmt(i, num(i.target))}</div></td><td style="width:120px">${bar(c.ach, c.status)}<div class="small right">${pct(c.ach)}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing off track. 🎉</p>'}</div>
-   <div class="card"><h2>Open actions due soonest</h2><div class="fitlist">${(S.d.actions || []).filter(a => !closedStatus(a.status)).sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9'))).slice(0, 8).map(a => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="small">${esc(String(a.action || a.finding || '').slice(0, 120))}</b><div class="small muted">${esc(a.owner || '')}${a.facility ? ' · ' + esc(a.facility) : ''} · <span style="${overdue(a) ? 'color:var(--r);font-weight:700' : ''}">due ${fdate(a.deadline)}</span></div></div>`).join('') || '<p class="muted">No open actions.</p>'}</div></div>
+   <div class="card"><h2>Most off-track indicators</h2>${off.length ? `<div class="fitlist"><table class="t"><tbody>${off.map(([i, c]) => `<tr class="click" data-act="ind" data-iid="${esc(i.id)}"><td><b>${esc(i.code || i.id)}</b> ${esc(i.name)}<div class="small muted">${esc(i.result)} · ${fmt(i, c.cur)} vs target ${fmt(i, num(i.target))}</div></td><td style="width:120px">${bar(c.ach, c.status)}<div class="small right">${pct(c.ach)}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nothing off track. 🎉</p>'}</div>
+   <div class="card"><h2>Open actions due soonest</h2><div class="fitlist">${(S.d.actions || []).filter(a => !closedStatus(a.status)).sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9'))).slice(0, 8).map(a => `<div class="click" data-act="edit" data-coll="actions" data-rid="${esc(a.id)}" style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="small">${esc(String(a.action || a.finding || '').slice(0, 120))}</b><div class="small muted">${esc(a.owner || '')}${a.facility ? ' · ' + esc(a.facility) : ''} · <span style="${overdue(a) ? 'color:var(--r);font-weight:700' : ''}">due ${fdate(a.deadline)}</span></div></div>`).join('') || '<p class="muted">No open actions.</p>'}</div></div>
 </div></div>`;
 };
 
@@ -405,7 +450,7 @@ PAGES.iptt = () => {
     const cells = MN.map((_, k) => { const m = k + 1, v = num((i.actuals || {})[m]);
       const show = v === null ? '' : i.unit === 'percent' ? +(v * 100).toFixed(2) : v;
       return ed && !ratio && !i.link ? `<td class="cell"><input data-act="cell" data-iid="${esc(i.id)}" data-m="${m}" value="${show}" inputmode="decimal" aria-label="${esc(i.code)} ${MN[k]}"></td>` : `<td class="num">${v === null ? '' : fmt(i, v)}</td>`; }).join('');
-    html += `<tr><td class="nowrap"><b>${esc(i.code || i.id)}</b></td><td style="min-width:260px">${esc(i.name)}${i.flag ? ' <span title="Data flag: ' + esc(typeof i.flag === 'string' ? i.flag : 'to verify') + '" style="color:var(--a);cursor:help">⚑</span>' : ''}${ratio ? '<div class="small muted">Rate from numerator ÷ denominator</div>' : ''}</td><td class="num">${fmt(i, num(i.baseline))}</td><td class="num">${fmt(i, num(i.target))}</td>${cells}<td class="num"><b>${fmt(i, c.cur)}</b></td><td class="num">${pct(c.ach)}</td><td>${chip(c.status, c.label)}</td></tr>`;
+    html += `<tr><td class="nowrap click" data-act="ind" data-iid="${esc(i.id)}"><b style="color:var(--red)">${esc(i.code || i.id)}</b></td><td style="min-width:260px">${esc(i.name)}${i.flag ? ' <span title="Data flag: ' + esc(typeof i.flag === 'string' ? i.flag : 'to verify') + '" style="color:var(--a);cursor:help">⚑</span>' : ''}${ratio ? '<div class="small muted">Rate from numerator ÷ denominator</div>' : ''}</td><td class="num">${fmt(i, num(i.baseline))}</td><td class="num">${fmt(i, num(i.target))}</td>${cells}<td class="num"><b>${fmt(i, c.cur)}</b></td><td class="num">${pct(c.ach)}</td><td>${chip(c.status, c.label)}</td></tr>`;
     rows.push(Object.assign({ code: i.code, name: i.name, result: i.result, unit: i.unit, baseline: num(i.baseline), target: num(i.target), current: c.cur, pace: c.ach, status: c.label }, Object.fromEntries(MN.map((n, k) => [n, num((i.actuals || {})[k + 1])]))));
   }
   regTable('iptt', 'IPTT ' + YEAR, [['code', 'Code'], ['result', 'Result'], ['name', 'Indicator'], ['unit', 'Unit'], ['baseline', 'Baseline'], ['target', 'Target']].concat(MN.map(n => [n, n])).concat([['current', 'Current'], ['pace', 'Pace vs expected'], ['status', 'Status']]), rows);
@@ -479,12 +524,12 @@ PAGES.logframe = () => {
   const ind = IND(); const res = RESULTS.filter(r => !hidden().includes(r));
   return ph('Logframe', 'Goal → Results → Outputs → Indicators', '<button class="btn" data-act="pdf">⬇ PDF</button>') + `<div class="card tree">` + res.map(r => {
     const xs = ind.filter(i => i.result === r); const outs = [...new Set(xs.map(i => i.output || ''))];
-    return `<div class="node" style="border-left:4px solid var(--red);margin-bottom:8px"><b>${esc(r)}</b>: ${esc(RESULT_NAMES[r] || '')}</div><ul>` + outs.map(o => `<li>${o ? `<div class="node"><b>Output</b> ${esc(o)}</div>` : ''}<ul>` + xs.filter(i => (i.output || '') === o).map(i => { const c = calc(i); return `<li><div class="node"><div class="row sp"><span><b>${esc(i.code || i.id)}</b> ${esc(i.name)}</span>${chip(c.status, c.label)}</div><div class="small muted">Baseline ${esc(i.baselineText || fmt(i, num(i.baseline)))} · Target ${esc(i.targetText || fmt(i, num(i.target)))} · Current ${fmt(i, c.cur)}${i.mov ? ' · MoV: ' + esc(i.mov) : ''}${i.dataSource ? ' · Source: ' + esc(i.dataSource) : ''}</div></div></li>`; }).join('') + `</ul></li>`).join('') + `</ul>`;
+    return `<div class="node" style="border-left:4px solid var(--red);margin-bottom:8px"><b>${esc(r)}</b>: ${esc(RESULT_NAMES[r] || '')}</div><ul>` + outs.map(o => `<li>${o ? `<div class="node"><b>Output</b> ${esc(o)}</div>` : ''}<ul>` + xs.filter(i => (i.output || '') === o).map(i => { const c = calc(i); return `<li><div class="node click" data-act="ind" data-iid="${esc(i.id)}"><div class="row sp"><span><b>${esc(i.code || i.id)}</b> ${esc(i.name)}</span>${chip(c.status, c.label)}</div><div class="small muted">Baseline ${esc(i.baselineText || fmt(i, num(i.baseline)))} · Target ${esc(i.targetText || fmt(i, num(i.target)))} · Current ${fmt(i, c.cur)}${i.mov ? ' · MoV: ' + esc(i.mov) : ''}${i.dataSource ? ' · Source: ' + esc(i.dataSource) : ''}</div></div></li>`; }).join('') + `</ul></li>`).join('') + `</ul>`;
   }).join('') + `</div>`;
 };
 PAGES.mealplan = () => {
   const ind = IND().map(i => Object.assign({}, i, { _freq: i.freqText || i.freq, _base: i.baselineText || fmt(i, num(i.baseline)), _tgt: i.targetText || fmt(i, num(i.target)) }));
-  return ph('MEAL Plan', 'Indicator reference sheet') + table('mealplan', 'MEAL Plan', [['code', 'Code'], ['result', 'Result'], ['name', 'Indicator'], ['definition', 'Definition'], ['unit', 'Unit'], ['_base', 'Baseline'], ['_tgt', 'Target'], ['dataSource', 'Data source'], ['mov', 'Means of verification'], ['_freq', 'Frequency'], ['owner', 'Owner'], ['collector', 'Collected by']], ind,
+  return ph('MEAL Plan', 'Indicator reference sheet') + table('mealplan', 'MEAL Plan', [['code', 'Code', '', false, r => `<a href="#" data-act="ind" data-iid="${esc(r.id)}"><b>${esc(r.code || r.id)}</b></a>`], ['result', 'Result'], ['name', 'Indicator'], ['definition', 'Definition'], ['unit', 'Unit'], ['_base', 'Baseline'], ['_tgt', 'Target'], ['dataSource', 'Data source'], ['mov', 'Means of verification'], ['_freq', 'Frequency'], ['owner', 'Owner'], ['collector', 'Collected by']], ind,
     { actions: canWrite() ? r => `<button class="btn sm" data-act="editind" data-iid="${esc(r.id)}">Edit</button>` : null });
 };
 
@@ -572,11 +617,11 @@ PAGES.trainings = () => {
   const label = TGROUPS.find(x => x[0] === g)[1];
   const rows = ts.map(t => Object.assign({}, t, { _n: cnt(t), _when: t.date || val(t.dates) || (num(t.month) ? MN[num(t.month) - 1] : ''), _mod: val(t.modules), _f: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'F').length : '') , _m: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'M').length : '') }));
   return ph('Trainings, Mentorships & Meetings', `${all.length} activities · ${all.reduce((s, t) => s + cnt(t), 0).toLocaleString()} participants in total`, canWrite() ? `<button class="btn pri" data-act="new" data-coll="trainings">+ Add</button>` : '') + tabs +
-    (ts.length ? `<div class="grid g2"><div class="card"><h2>${label}: participants by ${g === 'meeting' ? 'meeting' : 'course'}</h2>${chartBox('tC', { type: 'bar', data: { labels: byCode.map(x => x[0]), datasets: [{ label: 'Participants', data: byCode.map(x => x[1]), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { plugins: { legend: { display: false } } } })}</div>
+    (ts.length ? `<div class="grid g2"><div class="card"><h2>${label}: participants by ${g === 'meeting' ? 'meeting' : 'course'}</h2>${chartBox('tC', { type: 'bar', data: { labels: byCode.map(x => x[0]), datasets: [{ label: 'Participants', data: byCode.map(x => x[1]), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { onClick: (e, els) => { if (els.length) trainingDetail(ts[els[0].index].id); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; }, plugins: { legend: { display: false } } } })}</div>
     <div class="card"><h2>${label}: participants by facility</h2>${chartBox('tF', { type: 'bar', data: { labels: Object.keys(facs), datasets: [{ label: 'Participants', data: Object.values(facs), backgroundColor: PAL[1], borderRadius: 3 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}</div>
     <div class="card"><h2>${label}: by sex</h2>${chartBox('tS', { type: 'doughnut', data: { labels: ['Female', 'Male'], datasets: [{ data: [sex.F, sex.M], backgroundColor: [PAL[0], PAL[1]] }] }, options: { cutout: '55%', plugins: { legend: { position: 'right' } } } })}</div>
     ${prepost.length ? `<div class="card"><h2>${label}: average pre- vs post-test score</h2>${chartBox('tP', { _pct: true, type: 'bar', data: { labels: prepost.map(x => x[0]), datasets: [{ label: 'Pre-test', data: prepost.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: PAL[2], borderRadius: 3 }, { label: 'Post-test', data: prepost.map(x => x[2] === null ? null : Math.round(x[2] * 100)), backgroundColor: PAL[3], borderRadius: 3 }] }, options: { scales: { y: { max: 110, ticks: { callback: v => v + '%' } } } } })}</div>` : ''}</div>
-    <div style="margin-top:14px">${table('trainings_' + g, label, [['code', 'Code'], ['name', 'Name'], ['type', 'Type'], ['_when', 'When'], ['_n', 'Participants', 'num'], ['_f', 'Female', 'num'], ['_m', 'Male', 'num'], ['_mod', 'Modules'], ['wpActivity', 'Work plan activity']], rows, { actions: r => `<button class="btn sm" data-act="edit" data-coll="trainings" data-rid="${esc(r.id)}">${canWrite() ? 'Edit' : 'View'}</button>` })}</div>` : empty('No ' + label.toLowerCase() + ' recorded yet.'));
+    <div style="margin-top:14px">${table('trainings_' + g, label, [['code', 'Code', '', false, r => `<a href="#" data-act="tdetail" data-rid="${esc(r.id)}"><b>${esc(r.code || r.id)}</b></a>`], ['name', 'Name', '', false, r => `<a href="#" data-act="tdetail" data-rid="${esc(r.id)}">${esc(r.name || '')}</a>`], ['type', 'Type'], ['_when', 'When'], ['_n', 'Participants', 'num'], ['_f', 'Female', 'num'], ['_m', 'Male', 'num'], ['_mod', 'Modules'], ['wpActivity', 'Work plan activity']], rows, { actions: r => `<button class="btn sm" data-act="edit" data-coll="trainings" data-rid="${esc(r.id)}">${canWrite() ? 'Edit' : 'View'}</button>` })}</div>` : empty('No ' + label.toLowerCase() + ' recorded yet.'));
 };
 const _oldTrainings = () => {
   const ts = S.d.trainings || [];
@@ -640,12 +685,12 @@ PAGES.messages = () => collPage('notifications', 'Messaging', 'Notifications and
 PAGES.reports = () => {
   const ind = IND(), per = S.ui.rper || 'S1'; const mmax = { Q1: 3, Q2: 6, Q3: 9, Q4: 12, S1: 6, S2: 12, Y: 12 }[per], mmin = { Q1: 1, Q2: 4, Q3: 7, Q4: 10, S1: 1, S2: 7, Y: 1 }[per];
   const val4 = i => { let s = 0, n = 0; for (let m = mmin; m <= mmax; m++) { const v = num((i.actuals || {})[m]); if (v !== null) { s += v; n++; } } return n ? (i.agg === 'sum' ? s : s / n) : null; };
-  const rows = ind.map(i => { const c = calc(i); return { code: i.code, result: i.result, name: i.name, baseline: fmt(i, num(i.baseline)), target: fmt(i, num(i.target)), period: fmt(i, val4(i)), ytd: fmt(i, c.cur), pct: pct(c.pctAnnual), status: c.label, _st: c.status }; });
+  const rows = ind.map(i => { const c = calc(i); return { id: i.id, code: i.code, result: i.result, name: i.name, baseline: fmt(i, num(i.baseline)), target: fmt(i, num(i.target)), period: fmt(i, val4(i)), ytd: fmt(i, c.cur), pct: pct(c.pctAnnual), status: c.label, _st: c.status }; });
   regTable('report', 'Report ' + per + ' ' + YEAR, [['code', 'Code'], ['result', 'Result'], ['name', 'Indicator'], ['baseline', 'Baseline'], ['target', 'Annual target'], ['period', 'This period'], ['ytd', 'Year to date'], ['pct', '% of annual target'], ['status', 'Status']], rows);
   const cs = ind.map(calc); const k = s => cs.filter(c => c.status === s).length;
   return ph('Reports', 'Indicator performance summary for donor and internal reporting', `<select class="in" data-act="rper">${[['Q1', 'Q1 (Jan–Mar)'], ['Q2', 'Q2 (Apr–Jun)'], ['Q3', 'Q3 (Jul–Sep)'], ['Q4', 'Q4 (Oct–Dec)'], ['S1', 'Semi-annual 1 (Jan–Jun)'], ['S2', 'Semi-annual 2 (Jul–Dec)'], ['Y', 'Annual']].map(([v, l]) => `<option value="${v}" ${v === per ? 'selected' : ''}>${l}</option>`).join('')}</select>${exportBtns('report')}<button class="btn pri" data-act="smt">⬇ 1-page SMT report (PDF)</button><button class="btn" data-act="print">🖶 Print</button><button class="btn" data-act="pdf">⬇ PDF</button>`) +
     `<div class="card"><h2>OHNEZ — Indicator Performance Report, ${esc(per)} ${YEAR}</h2><p>Of ${ind.length} indicators, <b>${k('good')}</b> are on track, <b>${k('warn')}</b> need attention, <b>${k('bad')}</b> are off track and <b>${k('nodata')}</b> are awaiting data. Status reflects pace against the expected share of the annual target to date (green ≥ ${Math.round(S.cfg.green * 100)}%, amber ≥ ${Math.round(S.cfg.amber * 100)}%).</p>
-    ${RESULTS.filter(r => !hidden().includes(r)).map(r => { const xs = rows.filter(x => x.result === r); if (!xs.length) return ''; return `<h3 style="margin-top:16px">${esc(r)}: ${esc(RESULT_NAMES[r])}</h3><div class="tbl-wrap" style="max-height:none"><table class="t"><thead><tr><th>Code</th><th>Indicator</th><th class="num">Baseline</th><th class="num">Annual target</th><th class="num">${esc(per)}</th><th class="num">YTD</th><th class="num">% of target</th><th>Status</th></tr></thead><tbody>${xs.map(x => `<tr><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td class="num">${x.baseline}</td><td class="num">${x.target}</td><td class="num">${x.period}</td><td class="num">${x.ytd}</td><td class="num">${x.pct}</td><td>${chip(x._st, x.status)}</td></tr>`).join('')}</tbody></table></div>`; }).join('')}</div>`;
+    ${RESULTS.filter(r => !hidden().includes(r)).map(r => { const xs = rows.filter(x => x.result === r); if (!xs.length) return ''; return `<h3 style="margin-top:16px">${esc(r)}: ${esc(RESULT_NAMES[r])}</h3><div class="tbl-wrap" style="max-height:none"><table class="t"><thead><tr><th>Code</th><th>Indicator</th><th class="num">Baseline</th><th class="num">Annual target</th><th class="num">${esc(per)}</th><th class="num">YTD</th><th class="num">% of target</th><th>Status</th></tr></thead><tbody>${xs.map(x => `<tr class="click" data-act="ind" data-iid="${esc(x.id)}"><td><b>${esc(x.code)}</b></td><td>${esc(x.name)}</td><td class="num">${x.baseline}</td><td class="num">${x.target}</td><td class="num">${x.period}</td><td class="num">${x.ytd}</td><td class="num">${x.pct}</td><td>${chip(x._st, x.status)}</td></tr>`).join('')}</tbody></table></div>`; }).join('')}</div>`;
 };
 
 /* ---- Import / export ---- */
@@ -687,6 +732,10 @@ const ACT = {
   refresh: async () => { toast('Refreshing…'); await loadAll(); S.ui.users = null; render(); },
   acct: () => $('#acct').classList.toggle('open'),
   logout: async () => { try { await api('POST', '/api/logout'); } catch (e) {} signedOut(); },
+  ind: el => indDetail(el.dataset.iid),
+  status: el => statusList(el.dataset.st || null, el.dataset.res || null),
+  tdetail: el => trainingDetail(el.dataset.rid),
+  go: el => { location.hash = '#/' + el.dataset.to; },
   smt: () => smtReport().catch(e => { console.error(e); toast('Could not build the SMT report: ' + e.message); }),
   print: () => window.print(), pdf: () => exportPdf().catch(e => toast(e.message)),
   xlsx: el => exportXlsx(el.dataset.id).catch(e => toast(e.message)), csv: el => exportCsv(el.dataset.id),
@@ -741,7 +790,7 @@ document.addEventListener('change', e => {
 });
 let searchT = null;
 document.addEventListener('input', e => { const el = e.target; if (el.dataset && el.dataset.act === 'search') { S.ui['q_' + el.dataset.id] = el.value; clearTimeout(searchT); searchT = setTimeout(() => { const pos = el.selectionStart; render(); const n = $(`[data-act=search][data-id="${el.dataset.id}"]`); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 250); } });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.act === 'cell') { e.preventDefault(); e.target.blur(); } if (e.key === 'Escape') { const m = $('.modal-bg'); if (m) { m.remove(); S.ui.editing = false; } } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.act === 'cell') { e.preventDefault(); e.target.blur(); } if (e.key === 'Escape') { if ($('#drill')) closeModal(); else { const m = $('.modal-bg'); if (m) { m.remove(); S.ui.editing = false; } } } });
 document.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.act === 'cell') S.ui.editing = true; });
 document.addEventListener('focusout', e => { if (e.target.dataset && e.target.dataset.act === 'cell') setTimeout(() => { if (!document.activeElement || document.activeElement.dataset.act !== 'cell') S.ui.editing = !!$('.modal-bg'); }, 50); });
 async function saveCell(el) {

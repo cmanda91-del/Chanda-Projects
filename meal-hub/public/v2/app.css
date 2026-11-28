@@ -114,3 +114,5 @@ table.t{border-collapse:collapse;width:100%;font-size:13px}
 .login form{display:grid;gap:12px}.login .in{width:100%}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g);margin-right:6px}.dot.off{background:var(--n)}
 @media print{.side,.top,.toolbar,.noprint,.btn{display:none!important}.main{margin:0}.content{padding:0}.card{box-shadow:none;break-inside:avoid}.tbl-wrap{max-height:none;overflow:visible}body{background:#fff}}
+
+.click{cursor:pointer}.click:hover{background:var(--red-l)!important}.kpi.click:hover{box-shadow:0 0 0 2px var(--red-l),var(--shadow)}
