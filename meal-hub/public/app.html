@@ -1,4 +1,12 @@
-<!doctype html><html><head><script src="/shim.js"></script><link rel="icon" href="data:,"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><script src="/shim.js"></script><link rel="icon" href="data:,"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
+/* modern, rounded visuals (Nov 2026) */
+.bsdn{flex-direction:column;align-items:stretch!important;gap:14px!important}.bsdn svg{width:210px!important;height:210px!important;align-self:center}.bsdn ul{font-size:14px!important;gap:6px!important;width:100%}.bsdn li{white-space:nowrap}.bsdn li b{display:flex;gap:4px;align-items:baseline}
+.bsdn li{padding:6px 10px;border-radius:10px;background:var(--surface-2,#f5f8fb)}.bsdn li i{width:12px;height:12px;border-radius:50%}.bsdn li small{font-weight:400;color:var(--ink-muted,#6b7a8c)}
+.bsdnv{font-size:24px;font-weight:700}.bsdns{font-size:9.5px}.bsdnl{font-size:8.5px;font-weight:700;fill:#fff;paint-order:stroke;stroke:rgba(0,0,0,.25);stroke-width:1.6px}
+#d2out svg rect,#bsout svg rect,.ss svg rect,.sscard svg rect{rx:5px;ry:5px}
+#d2out svg path,#d2out svg polyline,#bsout svg path,#bsout svg polyline,.d2spk path{stroke-linecap:round;stroke-linejoin:round}
+.card,.d2card,.bscard,.sscard{border-radius:14px}
+</style></head><body>
 <title>OHNEZ MEAL Hub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
@@ -2755,10 +2763,15 @@ const bsIco=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${BS_ICO[k]||''}</sv
 function bsTabs(){const b=S.bs;if(b.mode!=='section')return '';return `<nav class="bstabs" aria-label="Baseline sections">${BS_SECS.map(([k,l])=>`<button type="button" class="${b.sec===k?'on':''}" onclick="bsStop();S.bs.sec='${k}';render()">${bsIco(k)}<span>${esc(l)}</span></button>`).join('')}</nav>`}
 const _vBase=vBase;vBase=function(){const h=_vBase();return h.replace('<div id="bsout">',bsTabs()+'<div id="bsout">')};
 /* donut */
-function bsDonut(parts,center,sub){const tot=parts.reduce((a,p)=>a+(p.v||0),0)||1;const R=54,r=34,cx=64,cy=64;let a0=-Math.PI/2;
-  const seg=parts.filter(p=>p.v>0).map(p=>{const a1=a0+2*Math.PI*p.v/tot;const big=a1-a0>Math.PI?1:0;const P=(a,rr)=>[cx+rr*Math.cos(a),cy+rr*Math.sin(a)];const [x0,y0]=P(a0,R),[x1,y1]=P(a1-.0001,R),[x2,y2]=P(a1-.0001,r),[x3,y3]=P(a0,r);a0=a1;
-    return `<path d="M${x0},${y0}A${R},${R} 0 ${big} 1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 ${big} 0 ${x3},${y3}Z" fill="${p.col}"><title>${esc(p.label+': '+p.v+' ('+Math.round(100*p.v/tot)+'%)')}</title></path>`}).join('');
-  return `<div class="bsdn"><svg viewBox="0 0 128 128" role="img">${seg}<text x="64" y="62" text-anchor="middle" class="bsdnv">${esc(String(center))}</text><text x="64" y="78" text-anchor="middle" class="bsdns">${esc(sub||'')}</text></svg><ul>${parts.map(p=>`<li><i style="background:${p.col}"></i>${esc(p.label)}<b>${p.v}</b></li>`).join('')}</ul></div>`}
+function bsDonut(parts,center,sub){const tot=parts.reduce((a,p)=>a+(p.v||0),0)||1;const live=parts.filter(p=>p.v>0);
+  /* facility-count donuts: show the share of the largest group instead of "7 facilities" */
+  if(sub==='facilities'&&live.length){const top=live.slice().sort((a,b)=>b.v-a.v)[0];center=Math.round(100*top.v/tot)+'%';sub=String(top.label).length>16?String(top.label).slice(0,15)+'…':top.label}
+  const R=50,C=2*Math.PI*R,cx=64,cy=64,gap=live.length>1?3.2:0;let off=0;
+  const seg=live.map(p=>{const len=C*p.v/tot,dash=Math.max(.5,len-gap),mid=(off+len/2)/C*2*Math.PI-Math.PI/2;
+    const out=`<circle class="arc" cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${p.col}" stroke-width="15" stroke-linecap="${live.length>1&&len>9?'round':'butt'}" stroke-dasharray="${dash.toFixed(2)} ${(C-dash).toFixed(2)}" stroke-dashoffset="${(-off-gap/2).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${esc(p.label+': '+p.v+' ('+Math.round(100*p.v/tot)+'%)')}</title></circle>`+
+      (p.v/tot>=.08?`<text x="${(cx+R*Math.cos(mid)).toFixed(1)}" y="${(cy+R*Math.sin(mid)+3).toFixed(1)}" text-anchor="middle" class="bsdnl">${p.v}</text>`:'');
+    off+=len;return out}).join('');
+  return `<div class="bsdn"><svg viewBox="0 0 128 128" role="img" data-vl="1"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--line,#e6ebf1)" stroke-width="15" opacity=".35"/>${seg}<text x="64" y="66" text-anchor="middle" class="bsdnv">${esc(String(center))}</text><text x="64" y="82" text-anchor="middle" class="bsdns">${esc(sub||'')}</text></svg><ul>${parts.map(p=>`<li><i style="background:${p.col}"></i>${esc(p.label)}<b>${p.v}<small> · ${Math.round(100*(p.v||0)/tot)}%</small></b></li>`).join('')}</ul></div>`}
 /* clickable headline tiles */
 const BS_KPI={'Facilities assessed':'fac','Health workers':'hw','Catchment population':'pop','Equipment available':'equip','Medicines available':'meds','No piped water':'water','HCWs mentored':'mentor','Type':'fac','Equipment':'equip','Medicines':'meds','Waste separation':'waste','Handwashing':'hand'};
 bsKpi=function(label,val,sub,tone){const k=BS_KPI[label];const ctx=S._bsCtx||'';return `<${k?'button type="button"':'div'} class="bskpi ${k?'click':''}" style="--t:${tone||'var(--brand-2)'}" ${k?`onclick="bsPop('${k}','${esc(ctx).replace(/'/g,"\\'")}')" title="Show details"`:''}><div class="bskl">${esc(label)}</div><div class="bskv">${val}</div>${sub?`<div class="bsks">${sub}</div>`:''}${k?'<span class="bskmore">Details ›</span>':''}</${k?'button':'div'}>`};
@@ -4057,9 +4070,7 @@ const _kpi=bsKpi;bsKpi=function(label,val,sub,tone){let h=_kpi(label,val,sub,ton
   const n=String(val).replace(/,/g,'').match(/^(\d+(?:\.\d+)?)(%?)$/);if(n)h=h.replace(`<div class="bskv">${val}</div>`,`<div class="bskv" data-count="${n[1]}" data-suf="${n[2]}" data-sep="${/,/.test(String(val))?1:0}">${val}</div>`);return h};
 
 /* stroke-based donut, bigger and animated */
-bsDonut=function(parts,center,sub){const tot=parts.reduce((a,p)=>a+(p.v||0),0);const r=50,c=2*Math.PI*r;let off=0;const gap=parts.filter(p=>p.v>0).length>1?2.2:0;
-  const segs=parts.filter(p=>p.v>0).map(p=>{const L=Math.max(0,c*p.v/(tot||1)-gap);const s=`<circle class="arc" cx="64" cy="64" r="${r}" fill="none" stroke="${p.col}" stroke-width="16" stroke-linecap="butt" stroke-dasharray="0 ${c}" data-dash="${L.toFixed(2)} ${c}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 64 64)"><title>${esc(p.label+': '+p.v+' ('+Math.round(100*p.v/(tot||1))+'%)')}</title></circle>`;off+=c*p.v/(tot||1);return s}).join('');
-  return `<div class="bsdn"><svg viewBox="0 0 128 128" role="img"><circle cx="64" cy="64" r="${r}" fill="none" stroke="var(--surface-sunk,#eef1f4)" stroke-width="16"/>${segs}<text x="64" y="64" text-anchor="middle" class="bsdnv" style="font-size:26px;font-weight:700">${esc(String(center))}</text><text x="64" y="82" text-anchor="middle" class="bsdns" style="font-size:10.5px">${esc(sub||'')}</text></svg><ul>${parts.map(p=>`<li><i style="background:${p.col}"></i>${esc(p.label)}<b>${p.v}${tot?` <span class="muted" style="font-weight:400">· ${Math.round(100*p.v/tot)}%</span>`:''}</b></li>`).join('')}</ul></div>`};
+/* donut override removed: modern rounded bsDonut defined above */
 
 /* larger radar */
 const _radar=bsRadar;bsRadar=function(series,labels,size){const W=Math.max(560,size||0),H=W*.9;return _radar(series,labels,W).replace(`viewBox="0 0 ${W} ${H}"`,`viewBox="-70 -10 ${W+140} ${H+20}"`).replace(/fill-opacity="\.16"/g,'fill-opacity=".22"').replace(/stroke-width="2\.2"/g,'stroke-width="3"').replace(/r="3\.2"/g,'r="5"')};
