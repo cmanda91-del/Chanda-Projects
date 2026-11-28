@@ -54,6 +54,25 @@ if (db.prepare('SELECT count(*) n FROM users').get().n === 0 && process.env.ADMI
   console.log('Created admin user', process.env.ADMIN_USER);
 }
 
+// One-time admin reset: set ADMIN_RESET_USER + ADMIN_RESET_PASSWORD in Railway; applied once per value pair.
+if (process.env.ADMIN_RESET_USER && process.env.ADMIN_RESET_PASSWORD) {
+  const ru = process.env.ADMIN_RESET_USER.toLowerCase().trim(), rp = process.env.ADMIN_RESET_PASSWORD;
+  const key = crypto.createHash('sha256').update('reset:' + ru + ':' + rp).digest('hex');
+  db.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)');
+  const done = db.prepare("SELECT v FROM kv WHERE k='admin_reset'").get();
+  if (!done || done.v !== key) {
+    if (rp.length < 8) console.log('ADMIN_RESET_PASSWORD too short; reset skipped');
+    else {
+      const clash = db.prepare('SELECT id, role FROM users WHERE username=?').get(ru);
+      const adm = clash || db.prepare("SELECT id FROM users WHERE role='admin' ORDER BY id LIMIT 1").get();
+      if (adm) db.prepare("UPDATE users SET username=?, pass_hash=?, role='admin' WHERE id=?").run(ru, hash(rp), adm.id);
+      else db.prepare('INSERT INTO users(username,name,pass_hash,role) VALUES(?,?,?,?)').run(ru, process.env.ADMIN_NAME || ru, hash(rp), 'admin');
+      db.prepare("INSERT INTO kv(k,v) VALUES('admin_reset',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(key);
+      console.log('Admin reset applied for', ru);
+    }
+  }
+}
+
 // ---------- doc helpers ----------
 const SEG = /^[A-Za-z0-9_\-.~:@+]+$/;
 function validPath(p, wantDoc) {
