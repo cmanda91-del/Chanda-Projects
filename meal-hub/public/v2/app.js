@@ -166,10 +166,25 @@ function drawCharts() {
   CHARTS.splice(0).forEach(c => c.destroy());
   if (!window.Chart) { if (chartQueue.length && (drawCharts.tries = (drawCharts.tries || 0) + 1) < 40) setTimeout(drawCharts, 300); return; }
   const dark = document.documentElement.dataset.theme === 'dark'; window.Chart.defaults.color = dark ? '#C9CED6' : '#4B5563'; window.Chart.defaults.borderColor = dark ? '#2C3138' : '#E5E7EB';
-  window.Chart.defaults.font.family = 'Lato, Inter, sans-serif';
-  for (const [id, cfg] of chartQueue.splice(0)) { const el = document.getElementById(id); if (el) CHARTS.push(new window.Chart(el, Object.assign({ options: {} }, cfg, { options: Object.assign({ responsive: true, maintainAspectRatio: false }, cfg.options || {}) }))); }
+  window.Chart.defaults.font.family = 'Roboto, "Segoe UI", Arial, sans-serif';
+  if (window.ChartDataLabels && !drawCharts.dl) { window.Chart.register(window.ChartDataLabels); drawCharts.dl = true; }
+  for (const [id, cfg] of chartQueue.splice(0)) { const el = document.getElementById(id); if (!el) continue;
+    const opts = Object.assign({ responsive: true, maintainAspectRatio: false }, cfg.options || {});
+    opts.plugins = Object.assign({}, opts.plugins, { datalabels: Object.assign(valueLabels(cfg, dark), (opts.plugins || {}).datalabels || {}) });
+    if (cfg.type !== 'doughnut' && cfg.type !== 'radar') opts.layout = Object.assign({ padding: { top: 18, right: 22 } }, opts.layout || {});
+    CHARTS.push(new window.Chart(el, Object.assign({}, cfg, { options: opts }))); }
 }
-const PAL = ['#DA291C', '#2563EB', '#2E7D32', '#F9A825', '#7E57C2', '#00897B', '#EF6C00', '#5D4037', '#C2185B', '#455A64'];
+/* every value printed on the chart (datalabels plugin) */
+function valueLabels(cfg, dark) {
+  const pct = !!cfg._pct, ring = cfg.type === 'doughnut' || cfg.type === 'pie';
+  const f = v => { if (v === null || v === undefined || (typeof v === 'number' && !isFinite(v))) return ''; if (typeof v === 'object') v = v.y ?? v.r ?? ''; const n = +v; if (!isFinite(n)) return ''; if (ring && n === 0) return '';
+    return (Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en-GB') : (+n.toFixed(1)).toLocaleString('en-GB')) + (pct ? '%' : ''); };
+  if (ring) return { display: true, color: '#fff', font: { weight: 700, size: 12 }, formatter: f };
+  const horiz = cfg.options && cfg.options.indexAxis === 'y', stacked = cfg.options && cfg.options.scales && cfg.options.scales.y && cfg.options.scales.y.stacked;
+  return { display: ctx => { const ds = ctx.dataset; return !(ds && ds.pointRadius === 0 && ds.borderDash); }, // skip dashed target / forecast reference lines
+    color: stacked ? '#fff' : (dark ? '#E3E8EE' : '#212934'), font: { size: 10.5, weight: 600 }, anchor: stacked ? 'center' : 'end', align: stacked ? 'center' : (horiz ? 'right' : 'top'), offset: 2, clamp: true, clip: false, formatter: f };
+}
+const PAL = ['#4D8FD1', '#2C6693', '#F0AD00', '#1B7D34', '#C62828', '#7E57C2', '#00897B', '#EF6C00', '#8D6E63', '#546E7A']; // DHIS2 chart palette
 
 /* ---------------- auth ---------------- */
 function signedOut() { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} S.user = null; if (es) es.close(); renderLogin(); }
@@ -196,7 +211,7 @@ const NAV = [
   ['Analyse', [['an-viz', '📈', 'Data Visualizer'], ['an-show', '▶', 'Monthly Slideshow'], ['an-base', '🏥', 'Baseline Assessment'], ['an-reach', '👪', 'Total Reach'], ['visualizer', '📊', 'Quick Charts']]],
   ['Plan', [['logframe', '⧉', 'Logframe'], ['mealplan', '☰', 'MEAL Plan'], ['workplan', '▤', 'Work Plan'], ['calendar', '📅', 'MEAL Calendar']]],
   ['Quality & accountability', [['actions', '✔', 'Action Tracker'], ['frm', '💬', 'Feedback (FRM)'], ['dqa', '🔍', 'Data Quality (RDQA)'], ['sqa', '🩺', 'Service Quality (SQA)'], ['benchmarks', '★', 'Quality Benchmarks'], ['checklists', '☑', 'Checklists'], ['evidence', '📁', 'Evidence Readiness'], ['learning', '💡', 'Evaluations & Learning']]],
-  ['People', [['trainings', '🎓', 'Trainings Tracker'], ['messages', '✉', 'Messaging'], ['staff', '👥', 'Staff']]],
+  ['People', [['trainings', '🎓', 'Trainings, Mentorships & Meetings'], ['messages', '✉', 'Messaging'], ['staff', '👥', 'Staff']]],
   ['Data', [['importexport', '⇅', 'Import / Export'], ['admin', '⚙', 'Admin']]]];
 function route() { S.page = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?')[0]; if (!PAGES[S.page]) S.page = 'dashboard'; S.ui.q = ''; render(); window.scrollTo(0, 0); if (pending.size && !CLASSIC[S.page]) applyChanges(); }
 window.addEventListener('hashchange', route);
@@ -300,12 +315,12 @@ PAGES.dashboard = () => {
    <div class="card kpi a"><div class="v">${cnt('warn')}</div><div class="l">Need attention (${Math.round(S.cfg.amber * 100)}–${Math.round(S.cfg.green * 100) - 1}%)</div></div>
    <div class="card kpi r"><div class="v">${cnt('bad')}</div><div class="l">Off track</div></div>
    <div class="card kpi"><div class="v">${cnt('nodata')}</div><div class="l">Awaiting data</div></div>
-   <div class="card kpi p"><div class="v">${trained.toLocaleString()}</div><div class="l">Participants trained (${(S.d.trainings || []).length} sessions)</div></div>
+   ${TGROUPS.map(([k, l]) => { const xs = (S.d.trainings || []).filter(t => tgroup(t) === k); const n = xs.reduce((s, t) => s + (num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : 0) ?? 0), 0); return `<a href="#/trainings" data-act="tg" data-v="${k}" class="card kpi p" style="text-decoration:none;color:inherit"><div class="v">${n.toLocaleString()}</div><div class="l">${l}: participants (${xs.length})</div></a>`; }).join('')}
    <div class="card kpi ${od.length ? 'r' : 'g'}"><div class="v">${open.length}</div><div class="l">Open actions · ${od.length} overdue</div></div>
    <div class="card kpi ${fbOpen ? 'a' : 'g'}"><div class="v">${fb.length}</div><div class="l">Feedback cases · ${fbOpen} open</div></div>
    <div class="card kpi"><div class="v">${ind.length}</div><div class="l">Indicators tracked</div></div></div>
   <div class="grid g2" style="margin-top:14px">
-   <div class="card"><h2>Average pace by result</h2>${chartBox('cRes', { type: 'bar', data: { labels: byRes.map(x => x[0]), datasets: [{ label: '% of expected pace', data: byRes.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: byRes.map(x => x[1] === null ? COLOR.nodata : x[1] >= S.cfg.green ? COLOR.good : x[1] >= S.cfg.amber ? COLOR.warn : COLOR.bad), borderRadius: 6 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw + '% (' + byRes[c.dataIndex][2] + ' indicators)' } } }, scales: { x: { suggestedMax: 120, ticks: { callback: v => v + '%' } } } } })}</div>
+   <div class="card"><h2>Average pace by result</h2>${chartBox('cRes', { _pct: true, type: 'bar', data: { labels: byRes.map(x => x[0]), datasets: [{ label: '% of expected pace', data: byRes.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: byRes.map(x => x[1] === null ? COLOR.nodata : x[1] >= S.cfg.green ? COLOR.good : x[1] >= S.cfg.amber ? COLOR.warn : COLOR.bad), borderRadius: 6 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw + '% (' + byRes[c.dataIndex][2] + ' indicators)' } } }, scales: { x: { suggestedMax: 120, ticks: { callback: v => v + '%' } } } } })}</div>
    <div class="card"><h2>Indicator status</h2>${chartBox('cSt', { type: 'doughnut', data: { labels: stl, datasets: [{ data: st.map(cnt), backgroundColor: st.map(k => COLOR[k]), borderWidth: 0 }] }, options: { cutout: '62%', plugins: { legend: { position: 'right' } } } })}</div></div>
   <div class="grid g2" style="margin-top:14px">
    <div class="card"><h2>Most off-track indicators</h2>${off.length ? `<table class="t"><tbody>${off.map(([i, c]) => `<tr><td><b>${esc(i.code || i.id)}</b> ${esc(i.name)}<div class="small muted">${esc(i.result)} · ${fmt(i, c.cur)} vs target ${fmt(i, num(i.target))}</div></td><td style="width:120px">${bar(c.ach, c.status)}<div class="small right">${pct(c.ach)}</div></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nothing off track. 🎉</p>'}</div>
@@ -352,22 +367,23 @@ function series(i) { return MN.map((_, k) => { const v = num((i.actuals || {})[k
 function vizBody(type, sel) {
   const ds = (i, k, extra = {}) => Object.assign({ label: (i.code || i.id) + ' ' + String(i.name).slice(0, 40), data: series(i), backgroundColor: PAL[k % PAL.length], borderColor: PAL[k % PAL.length], borderRadius: 4 }, extra);
   const yPct = sel.length && sel.every(i => i.unit === 'percent') ? { y: { ticks: { callback: x => x + '%' } } } : {};
-  if (type === 'column' || type === 'bar' || type === 'stacked') return chartBox('viz', { type: 'bar', data: { labels: MN, datasets: sel.map((i, k) => ds(i, k)) }, options: { indexAxis: type === 'bar' ? 'y' : 'x', scales: type === 'stacked' ? { x: { stacked: true }, y: { stacked: true } } : yPct } }, true);
-  if (type === 'line' || type === 'area') return chartBox('viz', { type: 'line', data: { labels: MN, datasets: sel.map((i, k) => ds(i, k, { fill: type === 'area', backgroundColor: PAL[k % PAL.length] + '33', tension: .3, spanGaps: true })) }, options: { scales: yPct } }, true);
-  if (type === 'combo') return chartBox('viz', { type: 'bar', data: { labels: MN, datasets: sel.flatMap((i, k) => { const t = num(i.target); const mt = t === null ? null : i.agg === 'sum' ? t / 12 : t; const tv = mt === null ? null : i.unit === 'percent' ? +(mt * 100).toFixed(1) : +mt.toFixed(1);
+  const P = sel.length && sel.every(i => i.unit === 'percent');
+  if (type === 'column' || type === 'bar' || type === 'stacked') return chartBox('viz', { _pct: P, type: 'bar', data: { labels: MN, datasets: sel.map((i, k) => ds(i, k)) }, options: { indexAxis: type === 'bar' ? 'y' : 'x', scales: type === 'stacked' ? { x: { stacked: true }, y: { stacked: true } } : yPct } }, true);
+  if (type === 'line' || type === 'area') return chartBox('viz', { _pct: P, type: 'line', data: { labels: MN, datasets: sel.map((i, k) => ds(i, k, { fill: type === 'area', backgroundColor: PAL[k % PAL.length] + '33', tension: .3, spanGaps: true })) }, options: { scales: yPct } }, true);
+  if (type === 'combo') return chartBox('viz', { _pct: P, type: 'bar', data: { labels: MN, datasets: sel.flatMap((i, k) => { const t = num(i.target); const mt = t === null ? null : i.agg === 'sum' ? t / 12 : t; const tv = mt === null ? null : i.unit === 'percent' ? +(mt * 100).toFixed(1) : +mt.toFixed(1);
     return [ds(i, k, { order: 2 }), { type: 'line', label: 'Target ' + (i.agg === 'sum' ? '(monthly share) ' : '') + (i.code || ''), data: MN.map(() => tv), borderColor: '#111', borderDash: [6, 4], pointRadius: 0, order: 1 }]; }) }, options: { scales: yPct } }, true);
   if (type === 'cumul') { const i = sel[0], c = calc(i), cu = cumul(i).map(x => x === null ? null : i.unit === 'percent' ? +(x * 100).toFixed(1) : +x.toFixed(1)); const t = num(i.target);
     const tgt = MN.map((_, k) => t === null ? null : i.agg === 'sum' ? +(t * (k + 1) / 12).toFixed(1) : (i.unit === 'percent' ? t * 100 : t));
     const fc = MN.map((_, k) => { if (!c.last || k + 1 < c.last) return null; const lastV = cu[c.last - 1]; if (lastV === null) return null; return i.agg === 'sum' ? +(lastV / c.last * (k + 1)).toFixed(1) : lastV; });
-    return chartBox('viz', { type: 'line', data: { labels: MN, datasets: [{ label: 'Cumulative actual', data: cu, borderColor: PAL[0], backgroundColor: PAL[0] + '22', fill: true, tension: .25 }, { label: 'Target path', data: tgt, borderColor: '#111', borderDash: [6, 4], pointRadius: 0 }, { label: 'Forecast at current pace', data: fc, borderColor: PAL[1], borderDash: [2, 3], pointRadius: 0 }] } }, true) +
+    return chartBox('viz', { _pct: i.unit === 'percent', type: 'line', data: { labels: MN, datasets: [{ label: 'Cumulative actual', data: cu, borderColor: PAL[0], backgroundColor: PAL[0] + '22', fill: true, tension: .25 }, { label: 'Target path', data: tgt, borderColor: '#111', borderDash: [6, 4], pointRadius: 0 }, { label: 'Forecast at current pace', data: fc, borderColor: PAL[1], borderDash: [2, 3], pointRadius: 0 }] } }, true) +
       `<p class="small muted">${esc(i.code)}: ${fmt(i, c.cur)} so far · forecast year-end ${i.agg === 'sum' && c.last ? fmt(i, c.cur / c.last * 12) : fmt(i, c.cur)} vs target ${fmt(i, t)}.</p>`; }
   if (type === 'donut') { const xs = (sel.length ? sel : IND()).map(calc), st = ['good', 'warn', 'bad', 'nodata', 'notarget']; return chartBox('viz', { type: 'doughnut', data: { labels: ['On track', 'Needs attention', 'Off track', 'Awaiting data', 'No target'], datasets: [{ data: st.map(k => xs.filter(x => x.status === k).length), backgroundColor: st.map(k => COLOR[k]) }] }, options: { cutout: '60%' } }, true); }
-  if (type === 'gauge') return `<div class="grid g3">${sel.map((i, k) => { const c = calc(i), v = Math.max(0, Math.min(1.5, c.ach || 0)); return `<div class="center">${chartBox('g' + k, { type: 'doughnut', data: { datasets: [{ data: [v, 1.5 - v], backgroundColor: [COLOR[c.status] || COLOR.nodata, 'rgba(150,150,150,.15)'], borderWidth: 0 }] }, options: { rotation: -90, circumference: 180, cutout: '72%', plugins: { legend: { display: false }, tooltip: { enabled: false } } } })}<div style="margin-top:-90px;font-size:26px;font-weight:800">${pct(c.ach)}</div><div class="small">${esc(i.code)} · ${esc(c.label)}</div></div>`; }).join('')}</div>`;
+  if (type === 'gauge') return `<div class="grid g3">${sel.map((i, k) => { const c = calc(i), v = Math.max(0, Math.min(1.5, c.ach || 0)); return `<div class="center">${chartBox('g' + k, { type: 'doughnut', data: { datasets: [{ data: [v, 1.5 - v], backgroundColor: [COLOR[c.status] || COLOR.nodata, 'rgba(150,150,150,.15)'], borderWidth: 0 }] }, options: { rotation: -90, circumference: 180, cutout: '72%', plugins: { legend: { display: false }, tooltip: { enabled: false }, datalabels: { display: false } } } })}<div style="margin-top:-90px;font-size:26px;font-weight:800">${pct(c.ach)}</div><div class="small">${esc(i.code)} · ${esc(c.label)}</div></div>`; }).join('')}</div>`;
   if (type === 'kpi') return `<div class="grid g4">${sel.map(i => { const c = calc(i); return `<div class="card kpi ${TONE[c.status] || ''}"><div class="small muted">${esc(i.code)}</div><div class="v">${fmt(i, c.cur)}</div><div class="l">${esc(i.name)}</div><div class="row sp" style="margin-top:6px"><span class="small">Target ${fmt(i, num(i.target))}</span>${chip(c.status, pct(c.ach))}</div></div>`; }).join('')}</div>`;
   if (type === 'heat') { const all = sel.flatMap(series).filter(x => x !== null), mx = Math.max(1, ...all);
     return `<div class="tbl-wrap"><table class="t"><thead><tr><th>Indicator</th>${MN.map(m => `<th class="num">${m}</th>`).join('')}</tr></thead><tbody>${sel.map(i => `<tr><td><b>${esc(i.code)}</b> ${esc(String(i.name).slice(0, 60))}</td>${series(i).map(v => `<td class="num" style="background:${v === null ? 'transparent' : `rgba(218,41,28,${(0.08 + 0.7 * v / mx).toFixed(2)})`}">${v === null ? '' : v.toLocaleString()}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; }
   if (type === 'multiples') return `<div class="grid g3">${sel.map((i, k) => `<div class="card"><h3>${esc(i.code)} · ${esc(String(i.name).slice(0, 60))}</h3>${chartBox('m' + k, { type: 'bar', data: { labels: MN.map(m => m[0]), datasets: [ds(i, k)] }, options: { plugins: { legend: { display: false } } } })}</div>`).join('')}</div>`;
-  if (type === 'radar') return chartBox('viz', { type: 'radar', data: { labels: sel.map(i => i.code || i.id), datasets: [{ label: 'Pace vs expected (%)', data: sel.map(i => Math.round(Math.min(1.5, calc(i).ach || 0) * 100)), borderColor: PAL[0], backgroundColor: PAL[0] + '33' }, { label: 'Target (100%)', data: sel.map(() => 100), borderColor: '#111', borderDash: [5, 4], pointRadius: 0, fill: false }] } }, true);
+  if (type === 'radar') return chartBox('viz', { _pct: true, type: 'radar', data: { labels: sel.map(i => i.code || i.id), datasets: [{ label: 'Pace vs expected (%)', data: sel.map(i => Math.round(Math.min(1.5, calc(i).ach || 0) * 100)), borderColor: PAL[0], backgroundColor: PAL[0] + '33' }, { label: 'Target (100%)', data: sel.map(() => 100), borderColor: '#111', borderDash: [5, 4], pointRadius: 0, fill: false }] } }, true);
   if (type === 'facility') { const des = S.d.datavalues || []; const de = des.find(d => d.id === S.ui.de) || des[0]; if (!de) return '<p class="muted">No facility-level data elements loaded.</p>';
     const facs = Object.keys(de.values || {}), tot = f => Object.values(de.values[f] || {}).reduce((s, v) => s + (num(v) || 0), 0);
     return `<label class="small muted">Data element <select class="in" data-act="de">${des.map(d => `<option value="${esc(d.id)}" ${d.id === de.id ? 'selected' : ''}>${esc((d.domain ? d.domain + ' · ' : '') + (d.name || d.de || d.id))}</option>`).join('')}</select></label>` +
@@ -468,8 +484,35 @@ PAGES.frm = () => {
       { actions: canWrite() ? r => `<button class="btn sm" data-act="editfrm" data-rid="${esc(r.id)}" data-src="${r._src === 'H&N log' ? 'hn' : 'p'}">Update</button>` : null })}</div>`;
 };
 
-/* ---- Trainings ---- */
+/* ---- Trainings, mentorships and meetings ---- */
+const TGROUPS = [['training', 'Trainings', 'HMS, HBS, BFHI and IMAM clinical trainings'], ['mentorship', 'Mentorships', 'RDQA, SQA, HMS, HBS, BFHI and IMAM mentorship'], ['meeting', 'Meetings', 'Data review meetings and MAMI']];
+function tgroup(t) {
+  const c = String(t.code || t.id || '').toUpperCase(), n = String(t.name || ''), ty = String(t.type || '');
+  if (t.group && TGROUPS.some(g => g[0] === t.group)) return t.group;
+  if (/^MENT|MENTOR/.test(c) || /mentor/i.test(n + ' ' + ty) || /^(DQA|RDQA|SQA)/.test(c) || /data quality|service quality/i.test(n)) return 'mentorship';
+  if (/^(DRM|MAMI)/.test(c) || /meeting|review|at-risk mothers/i.test(n + ' ' + ty)) return 'meeting';
+  return 'training';
+}
 PAGES.trainings = () => {
+  const all = S.d.trainings || [], g = S.ui.tg || 'training', ts = all.filter(t => tgroup(t) === g);
+  const cnt = t => num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : null) ?? num(t.trained) ?? 0;
+  const sumG = k => all.filter(t => tgroup(t) === k).reduce((s, t) => s + cnt(t), 0), nG = k => all.filter(t => tgroup(t) === k).length;
+  const tabs = `<div class="grid g3" style="margin-bottom:14px">${TGROUPS.map(([k, l, d]) => `<a href="#" data-act="tg" data-v="${k}" class="card kpi ${k === g ? 'p' : ''}" style="text-decoration:none;color:inherit;${k === g ? 'border-left-color:var(--red);background:var(--red-l)' : ''}"><div class="v">${sumG(k).toLocaleString()}</div><div class="l"><b>${l}</b> · ${nG(k)} ${k === 'meeting' ? 'meetings' : 'sessions'} · participants</div><div class="small muted">${d}</div></a>`).join('')}</div>`;
+  const byCode = ts.map(t => [t.code || t.id, cnt(t)]);
+  const facs = {}; ts.forEach(t => (Array.isArray(t.participants) ? t.participants : []).forEach(p => { const f = p.facility || 'Other'; facs[f] = (facs[f] || 0) + 1; }));
+  const sex = { F: 0, M: 0 }; ts.forEach(t => (Array.isArray(t.participants) ? t.participants : []).forEach(p => { if (p.sex === 'F' || p.sex === 'M') sex[p.sex]++; }));
+  const prepost = ts.map(t => { const sc = (Array.isArray(t.participants) ? t.participants : []).flatMap(p => p.scores || []); const pre = sc.map(x => num(x.pre)).filter(x => x !== null), post = sc.map(x => num(x.post)).filter(x => x !== null);
+    const av = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; return [t.code || t.id, av(pre), av(post)]; }).filter(x => x[1] !== null || x[2] !== null);
+  const label = TGROUPS.find(x => x[0] === g)[1];
+  const rows = ts.map(t => Object.assign({}, t, { _n: cnt(t), _when: t.date || val(t.dates) || (num(t.month) ? MN[num(t.month) - 1] : ''), _mod: val(t.modules), _f: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'F').length : '') , _m: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'M').length : '') }));
+  return ph('Trainings, Mentorships & Meetings', `${all.length} activities · ${all.reduce((s, t) => s + cnt(t), 0).toLocaleString()} participants in total`, canWrite() ? `<button class="btn pri" data-act="new" data-coll="trainings">+ Add</button>` : '') + tabs +
+    (ts.length ? `<div class="grid g2"><div class="card"><h2>${label}: participants by ${g === 'meeting' ? 'meeting' : 'course'}</h2>${chartBox('tC', { type: 'bar', data: { labels: byCode.map(x => x[0]), datasets: [{ label: 'Participants', data: byCode.map(x => x[1]), backgroundColor: PAL[0], borderRadius: 3 }] }, options: { plugins: { legend: { display: false } } } })}</div>
+    <div class="card"><h2>${label}: participants by facility</h2>${chartBox('tF', { type: 'bar', data: { labels: Object.keys(facs), datasets: [{ label: 'Participants', data: Object.values(facs), backgroundColor: PAL[1], borderRadius: 3 }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}</div>
+    <div class="card"><h2>${label}: by sex</h2>${chartBox('tS', { type: 'doughnut', data: { labels: ['Female', 'Male'], datasets: [{ data: [sex.F, sex.M], backgroundColor: [PAL[0], PAL[1]] }] }, options: { cutout: '55%', plugins: { legend: { position: 'right' } } } })}</div>
+    ${prepost.length ? `<div class="card"><h2>${label}: average pre- vs post-test score</h2>${chartBox('tP', { _pct: true, type: 'bar', data: { labels: prepost.map(x => x[0]), datasets: [{ label: 'Pre-test', data: prepost.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: PAL[2], borderRadius: 3 }, { label: 'Post-test', data: prepost.map(x => x[2] === null ? null : Math.round(x[2] * 100)), backgroundColor: PAL[3], borderRadius: 3 }] }, options: { scales: { y: { max: 110, ticks: { callback: v => v + '%' } } } } })}</div>` : ''}</div>
+    <div style="margin-top:14px">${table('trainings_' + g, label, [['code', 'Code'], ['name', 'Name'], ['type', 'Type'], ['_when', 'When'], ['_n', 'Participants', 'num'], ['_f', 'Female', 'num'], ['_m', 'Male', 'num'], ['_mod', 'Modules'], ['wpActivity', 'Work plan activity']], rows, { actions: r => `<button class="btn sm" data-act="edit" data-coll="trainings" data-rid="${esc(r.id)}">${canWrite() ? 'Edit' : 'View'}</button>` })}</div>` : empty('No ' + label.toLowerCase() + ' recorded yet.'));
+};
+const _oldTrainings = () => {
   const ts = S.d.trainings || [];
   const n = t => num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : null) ?? num(t.trained) ?? 0;
   const byType = {}; ts.forEach(t => { const k = t.type || 'Other'; byType[k] = (byType[k] || 0) + n(t); });
@@ -486,7 +529,7 @@ const _oldBench = () => {
   const bs = S.d.benchmarks || []; const scoreOf = b => { const v = num(b.score) ?? num(b.pct) ?? num(b.value); return v === null ? null : v > 1.5 ? v / 100 : v; };
   const withS = bs.filter(b => scoreOf(b) !== null);
   return collPage('benchmarks', 'Quality Benchmarks', 'Service quality standards and facility scores', ['n', 'benchmark', 'name', 'standard', 'facility', 'score', 'status'],
-    withS.length ? `<div class="card" style="margin-bottom:14px"><h2>Scores</h2>${chartBox('bS', { type: 'bar', data: { labels: withS.map(b => String(b.benchmark || b.name || b.facility || b.id).slice(0, 30)), datasets: [{ data: withS.map(b => Math.round(scoreOf(b) * 100)), backgroundColor: withS.map(b => scoreOf(b) >= S.cfg.green ? COLOR.good : scoreOf(b) >= S.cfg.amber ? COLOR.warn : COLOR.bad), borderRadius: 4 }] }, options: { plugins: { legend: { display: false } }, scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } } })}</div>` : '');
+    withS.length ? `<div class="card" style="margin-bottom:14px"><h2>Scores</h2>${chartBox('bS', { _pct: true, type: 'bar', data: { labels: withS.map(b => String(b.benchmark || b.name || b.facility || b.id).slice(0, 30)), datasets: [{ data: withS.map(b => Math.round(scoreOf(b) * 100)), backgroundColor: withS.map(b => scoreOf(b) >= S.cfg.green ? COLOR.good : scoreOf(b) >= S.cfg.amber ? COLOR.warn : COLOR.bad), borderRadius: 4 }] }, options: { plugins: { legend: { display: false } }, scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } } })}</div>` : '');
 };
 PAGES.benchmarks = () => {
   const bs = S.d.benchmarks || [], Q = ['Q1', 'Q2', 'Q3', 'Q4'], tone = v => /^met$/i.test(v) ? 'good' : /partly/i.test(v) ? 'warn' : /not met/i.test(v) ? 'bad' : '';
@@ -501,7 +544,7 @@ PAGES.dqa = () => {
   const c = v => v === null ? 'nodata' : v >= 90 ? 'good' : v >= 70 ? 'warn' : 'bad';
   return ph('Data Quality (RDQA)', `${xs.length} facility assessments${xs[0] ? ' · ' + esc(xs[0].round || '') + ' · ' + esc(xs[0].period || '') : ''}`) +
    (dist ? `<div class="grid g4" style="margin-bottom:14px">${dims.map(([k, l]) => num(dist[k]) !== null ? `<div class="card kpi ${TONE[c(num(dist[k]))] || ''}"><div class="v">${num(dist[k]).toFixed(1)}%</div><div class="l">District ${l.toLowerCase()}</div></div>` : '').join('')}</div>` : '') +
-   `<div class="card" style="margin-bottom:14px"><h2>Scores by facility</h2>${chartBox('dq', { type: 'bar', data: { labels: xs.map(x => x.facility), datasets: dims.map(([k, l], j) => ({ label: l, data: xs.map(x => num(x[k])), backgroundColor: PAL[j], borderRadius: 3 })) }, options: { scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } } }, true)}</div>` +
+   `<div class="card" style="margin-bottom:14px"><h2>Scores by facility</h2>${chartBox('dq', { _pct: true, type: 'bar', data: { labels: xs.map(x => x.facility), datasets: dims.map(([k, l], j) => ({ label: l, data: xs.map(x => num(x[k])), backgroundColor: PAL[j], borderRadius: 3 })) }, options: { scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } } }, true)}</div>` +
    table('dqa', 'RDQA scores', [['facility', 'Facility'], ['round', 'Round'], ['date', 'Date', '', false, r => fdate(r.date)]].concat(dims.map(([k, l]) => [k, l + ' %', 'num', false, r => num(r[k]) === null ? '–' : `<span class="chip ${TONE[c(num(r[k]))] || ''}">${num(r[k]).toFixed(1)}</span>`])).concat([['issue', 'Main issue'], ['status', 'Status']]), xs);
 };
 PAGES.sqa = () => {
@@ -582,11 +625,12 @@ const ACT = {
   xlsx: el => exportXlsx(el.dataset.id).catch(e => toast(e.message)), csv: el => exportCsv(el.dataset.id),
   png: el => { const c = document.getElementById(el.dataset.id); if (c) c.toBlob(b => dl(b, `OHNEZ_chart_${el.dataset.id}.png`)); },
   sort: el => { const k = 'sort_' + el.dataset.id, cur = S.ui[k]; S.ui[k] = cur && cur[0] === el.dataset.k ? [el.dataset.k, !cur[1]] : [el.dataset.k, false]; render(); },
-  new: el => openEditor(el.dataset.coll, null, { actions: ['finding', 'action', 'owner', 'facility', 'deadline', 'status', 'source'], trainings: ['code', 'name', 'type', 'date', 'participants', 'mentored', 'modules', 'staff'], activities: ['code', 'activity', 'lead', 'months', 'status'], calendar: ['date', 'title', 'owner', 'status'], notifications: ['type', 'title', 'to', 'text'], staff: ['name', 'role', 'email', 'phone'] }[el.dataset.coll]),
+  new: el => openEditor(el.dataset.coll, null, { actions: ['finding', 'action', 'owner', 'facility', 'deadline', 'status', 'source'], trainings: ['code', 'name', 'type', 'group', 'date', 'participants', 'modules', 'staff'], activities: ['code', 'activity', 'lead', 'months', 'status'], calendar: ['date', 'title', 'owner', 'status'], notifications: ['type', 'title', 'to', 'text'], staff: ['name', 'role', 'email', 'phone'] }[el.dataset.coll]),
   edit: el => { const r = (S.d[el.dataset.coll] || []).find(x => x.id === el.dataset.rid); if (r) canWrite() ? openEditor(el.dataset.coll, r) : viewRec(r); },
   editind: el => { const i = (S.d.indicators || []).find(x => x.id === el.dataset.iid); if (i) openEditor('indicators', i, ['name', 'definition', 'unit', 'baseline', 'baselineText', 'target', 'targetText', 'dataSource', 'mov', 'freq', 'owner', 'collector', 'flag'], 'Edit indicator ' + (i.code || i.id)); },
   editfrm: el => { const hn = el.dataset.src === 'hn'; const r = (hn ? S.hn : S.d.frm || []).find(x => x.id === el.dataset.rid); if (!r) return; const stop = STOP.includes(String(r.cat));
     openEditor(hn ? 'hnfrm' : 'frm', r, stop ? ['ack', 'notified', 'responded', 'closed', 'assigned', 'datix'] : ['ack', 'responded', 'closed', 'assigned', 'response', 'notes'], 'Update case ' + r.id, hn ? 'hnfrm/' + r.id : dp('frm', r.id)); },
+  tg: el => { S.ui.tg = el.dataset.v; if (S.page !== 'trainings') location.hash = '#/trainings'; else render(); },
   lt: el => { S.ui.lt = el.dataset.v; render(); },
   rate: el => { const b = (S.d.benchmarks || []).find(x => x.id === el.dataset.rid); if (!b) return; const m = document.createElement('div'); m.className = 'modal-bg'; const R = b.ratings || {};
     m.innerHTML = `<div class="modal" style="max-width:520px"><h2>Rate benchmark #${esc(b.n)}</h2><p class="small">${esc(b.benchmark || '')}</p><form class="form">${['Q1', 'Q2', 'Q3', 'Q4'].map(q => `<label>${q}<select class="in" name="${q}">${['', 'Met', 'Partly met', 'Not met', 'N/A'].map(o => `<option ${R[q] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`).join('')}<label class="wide">Notes<textarea class="in" name="notes">${esc(b.notes || '')}</textarea></label><div class="row wide" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button class="btn pri">Save</button></div></form></div>`;

@@ -4686,4 +4686,29 @@ if(!HUB_SYNC_COLS.includes('hnfrm'))HUB_SYNC_COLS.push('hnfrm');
 })();
 
 </script>
+<script>
+/* ---------- value labels: print every value on charts (title tooltips → visible labels) ---------- */
+(function(){
+  const NS='http://www.w3.org/2000/svg';
+  function valOf(t){t=String(t||'').trim();if(!t||/no value|awaiting/i.test(t))return '';const i=t.lastIndexOf(': ');let v=i>=0?t.slice(i+2):t;v=v.replace(/\s+of (limit|target).*$/i,'').trim();if(v.length>18)v=v.split(/\s+/)[0];return /\d/.test(v)?v:''}
+  function label(svg){
+    if(svg.dataset.vl||svg.closest('.leaflet-container,.map,[data-novl]'))return;const tipOf=e=>{const t=e.querySelector(':scope > title');return e.getAttribute('data-tip')||(t?t.textContent:'')};const marks=[...svg.querySelectorAll('rect,circle,path,polygon,ellipse')].filter(e=>valOf(tipOf(e)));
+    if(!marks.length)return;svg.dataset.vl='1';const g=document.createElementNS(NS,'g');g.setAttribute('class','vlab');g.setAttribute('pointer-events','none');
+    const boxes=marks.map(e=>{let b;try{b=e.getBBox()}catch(_){b=null}return [e,b]}).filter(x=>x[1]&&(x[1].width||x[1].height));
+    const key=b=>Math.round(b.x)+'|'+Math.round(b.width);const cols={};boxes.forEach(([e,b])=>{if(e.tagName==='rect'){(cols[key(b)]=cols[key(b)]||[]).push(b)}});
+    for(const [e,b] of boxes){const v=valOf(tipOf(e));const t=document.createElementNS(NS,'text');t.textContent=v;
+      const fs=Math.max(9,Math.min(12,(svg.viewBox&&svg.viewBox.baseVal&&svg.viewBox.baseVal.width?svg.viewBox.baseVal.width:800)/95));t.setAttribute('font-size',fs);t.setAttribute('font-weight','600');
+      let x,y,anchor='middle',fill='var(--ink,#212934)';const tag=e.tagName,horiz=tag==='rect'&&e.classList.contains('d2grow-x');
+      if(tag==='rect'&&horiz){x=b.x+b.width+4;y=b.y+b.height/2+fs*.35;anchor='start'}
+      else if(tag==='rect'){const stackedBelow=(cols[key(b)]||[]).some(o=>o!==b&&Math.abs(o.y+o.height-b.y)<1.5),stackedAbove=(cols[key(b)]||[]).some(o=>o!==b&&Math.abs(b.y+b.height-o.y)<1.5);
+        if(stackedBelow||stackedAbove){if(b.height<fs+2){if(/^0(\.0+)?%?$/.test(v))continue;x=b.x+b.width+3;y=b.y+b.height/2+fs*.35;anchor='start'}else{x=b.x+b.width/2;y=b.y+b.height/2+fs*.35;fill='#fff'}}else{x=b.x+b.width/2;y=b.y-4}}
+      else if(tag==='circle'){x=b.x+b.width/2;y=b.y-4}
+      else{x=b.x+b.width/2;y=b.y+b.height/2+fs*.35;fill='#fff';if(b.width<fs*2&&b.height<fs*2)continue}
+      t.setAttribute('x',x.toFixed(1));t.setAttribute('y',y.toFixed(1));t.setAttribute('text-anchor',anchor);t.setAttribute('fill',fill);
+      if(fill==='#fff'){t.setAttribute('stroke','rgba(0,0,0,.35)');t.setAttribute('stroke-width','2');t.setAttribute('paint-order','stroke')}g.appendChild(t)}
+    svg.appendChild(g);svg.style.overflow='visible'}
+  let tm=null;const run=()=>{clearTimeout(tm);tm=setTimeout(()=>document.querySelectorAll('svg:not([data-vl])').forEach(s=>{try{label(s)}catch(e){}}),250)};
+  new MutationObserver(run).observe(document.documentElement,{childList:true,subtree:true});run();
+})();
+</script>
 </body></html>
