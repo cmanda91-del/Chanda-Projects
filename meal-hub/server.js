@@ -137,7 +137,7 @@ const pub = path.join(__dirname, 'public');
 const pages = {};
 function page(res, name) {
   if (!pages[name] || process.env.NODE_ENV !== 'production') pages[name] = fs.readFileSync(path.join(pub, name));
-  const type = name.endsWith('.js') ? 'application/javascript; charset=utf-8' : 'text/html; charset=utf-8';
+  const type = name.endsWith('.js') ? 'application/javascript; charset=utf-8' : name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/html; charset=utf-8';
   res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' }); res.end(pages[name]);
 }
 const redirect = (res, to) => { res.writeHead(302, { Location: to }); res.end(); };
@@ -207,9 +207,12 @@ async function handle(req, res) {
 
   if (p === '/healthz') return send(res, 200, 'ok docs=' + db.prepare('SELECT count(*) n FROM docs').get().n + ' users=' + db.prepare('SELECT count(*) n FROM users').get().n);
   if (MCP_TOKEN && p === '/mcp/' + MCP_TOKEN) return mcp(req, res);
-  if (p === '/login' && m === 'GET') return page(res, 'login.html');
+  // v2 front end (single-page app; signs in itself) — the classic Hub stays at /classic
+  if ((p === '/' || p === '/login') && m === 'GET') return page(res, 'v2/index.html');
+  if (p === '/v2/app.js' || p === '/v2/app.css') return page(res, p.slice(1));
+  if (p === '/classic/login' && m === 'GET') return page(res, 'login.html');
   if (p === '/shim.js') return page(res, 'shim.js');
-  if (p === '/' && m === 'GET') return user ? page(res, 'app.html') : redirect(res, '/login');
+  if (p === '/classic' && m === 'GET') return user ? page(res, 'app.html') : redirect(res, '/login');
   if (p === '/admin' && m === 'GET') return user && user.role === 'admin' ? page(res, 'admin.html') : redirect(res, user ? '/' : '/login');
 
   if (p === '/api/login' && m === 'POST') {
