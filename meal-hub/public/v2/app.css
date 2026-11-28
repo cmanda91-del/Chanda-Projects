@@ -119,3 +119,26 @@ table.t{border-collapse:collapse;width:100%;font-size:13px}
 
 /* modern, rounded */
 .card{border-radius:14px;box-shadow:0 1px 2px rgba(16,40,80,.04),0 4px 14px rgba(16,40,80,.05)}.btn{border-radius:10px}input.in,select.in,textarea.in{border-radius:10px}.chip{border-radius:99px}.bar,.bar>span{border-radius:99px}.tbl-wrap{border-radius:14px}.modal{border-radius:18px}.kc{border-radius:12px}.col{border-radius:14px}
+
+/* ---- auto-hiding sidebar: appears when you point at the left edge; ☰ pins it ---- */
+.hz{display:none}
+@media (min-width:901px){
+  body:not(.pinned) .main{margin-left:0}
+  body:not(.pinned) .side{transform:translateX(-100%);transition:transform .18s ease .12s,box-shadow .18s}
+  body:not(.pinned) .hz{display:block;position:fixed;left:0;top:0;bottom:0;width:12px;z-index:35;background:linear-gradient(90deg,rgba(25,118,210,.22),transparent)}
+  body:not(.pinned) .hz:hover + .side,body:not(.pinned) .side:hover{transform:none;transition-delay:0s;box-shadow:10px 0 34px rgba(16,40,80,.18)}
+  body.pinned .side{transform:none}
+  .content{overflow:hidden}
+  .tbl-wrap{max-height:none}
+}
+/* ---- snapshot helpers ---- */
+.morebar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 2px 0;font-size:12px;color:var(--muted)}
+.fitlist{overflow:hidden}
+.g4c{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:1100px){.g4c{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.g4c .chart{height:clamp(130px,22vh,240px)}
+.lfgrid .card{min-height:150px}
+.vall .fitlist,.vall{max-height:none}
+.modal .tbl-wrap{max-height:70vh}
+
+.tgtiles .card{padding:9px 12px}.tgtiles .v{font-size:21px}.tgtiles .l{font-size:12px}.tgtiles .small{font-size:11px}
+.fitgrid .card p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:6px 0}

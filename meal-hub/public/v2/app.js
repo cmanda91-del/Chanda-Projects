@@ -354,9 +354,9 @@ window.addEventListener('hashchange', route);
 function shell(inner) {
   const nav = NAV.map(([g, items]) => `<div class="grp">${g}</div>` + items.filter(x => x[0] !== 'admin' || isAdmin()).map(([k, ic, l]) => `<a href="#/${k}" class="${S.page === k ? 'on' : ''}"><i>${ic}</i>${l}</a>`).join('')).join('');
   const projSel = S.projects.length > 1 ? `<select class="in" data-act="project">${S.projects.map(p => `<option value="${esc(p.id)}" ${p.id === S.pid ? 'selected' : ''}>${esc(p.name || p.id)}</option>`).join('')}</select>` : `<b>${esc(S.proj.name || 'OHNEZ')}</b>`;
-  return `<div class="shell"><aside class="side" id="side"><div class="brand"><div class="logo">SC</div><div><b>OHNEZ MEAL Hub</b><span>Lumezi District · ${YEAR}</span></div></div>
+  return `<div class="shell"><div class="hz" aria-hidden="true"></div><aside class="side" id="side"><div class="brand"><div class="logo">SC</div><div><b>OHNEZ MEAL Hub</b><span>Lumezi District · ${YEAR}</span></div></div>
   <nav class="nav">${nav}</nav><div class="sidefoot"><a href="/classic">Open classic Hub ↗</a></div></aside>
-  <div class="main"><header class="top"><button class="btn sm burger" data-act="burger" aria-label="Show or hide the menu" title="Show / hide menu">☰</button>${projSel}<span class="grow"></span>
+  <div class="main"><header class="top"><button class="btn sm burger" data-act="burger" aria-label="Show or hide the menu" title="Pin / unpin the menu (it also appears when you point at the left edge)">☰</button>${projSel}<span class="grow"></span>
   <span id="live" class="small muted hide-m"></span>
   <button class="btn sm ghost" data-act="refresh" title="Refresh">⟳</button>
   <button class="btn sm ghost" data-act="theme" title="Light / dark">◐</button>
@@ -370,7 +370,33 @@ function render() {
   chartQueue = []; let inner;
   try { inner = PAGES[S.page](); } catch (e) { console.error(e); inner = `<div class="card empty">This page hit an error: ${esc(e.message)}</div>`; }
   const sy = window.scrollY; $('#root').innerHTML = shell(inner); window.scrollTo(0, sy); paintLive(); drawCharts();
-  (AFTER[S.page] || (() => {}))();
+  (AFTER[S.page] || (() => {}))(); fitPage();
+}
+/* ---------- one-screen snapshot: trim long lists to what fits, rest opens on "View all" ---------- */
+const VIEWALL = {}; let _vaN = 0;
+function moreBar(id, shown, total) { return `<div class="morebar noprint"><span>Showing ${shown} of ${total}</span><button class="btn sm" data-act="viewall" data-g="${id}">View all ${total} ▸</button></div>`; }
+function titleNear(el) { const card = el.closest('.card'); const h = card && card.querySelector('h2'); return (h ? h.textContent : '') || ($('.content h1') || {}).textContent || 'Details'; }
+function fitPage() {
+  const c = $('.content'); if (!c) return;
+  if (innerWidth <= 900 || CLASSIC[S.page]) { c.style.overflow = 'auto'; return; }
+  c.style.overflow = 'hidden'; c.scrollTop = 0;
+  // fixed-height boxes (dashboard lists)
+  $$('.fitlist', c).forEach(box => { const items = $$(':scope > table > tbody > tr, :scope > div', box); if (!items.length) return; const lim = box.getBoundingClientRect().bottom - 30; let shown = items.length;
+    items.forEach((it, k) => { if (k >= 2 && it.getBoundingClientRect().bottom > lim) { it.hidden = true; shown--; } });
+    if (shown < items.length) { const id = 'va' + (++_vaN), html = box.innerHTML, t = titleNear(box); VIEWALL[id] = () => openModal(`<h2>${esc(t)}</h2><div class="vall">${html}</div>`, true); box.insertAdjacentHTML('beforeend', moreBar(id, shown, items.length)); box.style.overflow = 'hidden'; } });
+  // flowing groups: tables, kanban columns, card grids
+  const limit = () => c.getBoundingClientRect().bottom - 16 - 58;
+  const groups = []; $$('.tbl-wrap:not(.nofit)', c).forEach(w => groups.push({ host: w, min: 2, items: () => $$(':scope > table > tbody > tr', w) }));
+  $$('.kanban > .col', c).forEach(w => groups.push({ host: w, items: () => $$(':scope > .kc', w), inside: true }));
+  $$('.fitgrid', c).forEach(w => groups.push({ host: w, min: 1, items: () => $$(':scope > *', w) }));
+  for (let pass = 0; pass < 3 && c.scrollHeight - c.clientHeight > 2; pass++) for (const g of groups) {
+    const items = g.items(), L = limit(); const vis = items.filter(x => !x.hidden), mn = g.min || 3; if (vis.length <= mn) continue;
+    let hid = 0; for (let k = vis.length - 1; k >= mn; k--) { if (vis[k].getBoundingClientRect().bottom > L) { vis[k].hidden = true; hid++; } else break; }
+    if (hid || g.bar) { const shown = items.filter(x => !x.hidden).length; if (shown === items.length) continue;
+      if (!g.id) { g.id = 'va' + (++_vaN); const full = g.host.cloneNode(true); $$('[hidden]', full).forEach(x => x.hidden = false); $$('.morebar', full).forEach(x => x.remove()); const t = titleNear(g.host);
+        if (full.classList.contains('tbl-wrap')) full.style.maxHeight = '70vh'; VIEWALL[g.id] = () => openModal(`<h2>${esc(t)}</h2>${full.outerHTML}`, true); }
+      if (g.bar) g.bar.remove(); g.host.insertAdjacentHTML(g.inside ? 'beforeend' : 'afterend', moreBar(g.id, shown, items.length)); g.bar = g.inside ? g.host.lastElementChild : g.host.nextElementSibling; } }
+  if (c.scrollHeight - c.clientHeight > 20) c.style.overflow = 'auto'; // last resort on very small screens
 }
 const ph = (title, sub, actions = '') => `<div class="ph"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="row noprint">${actions}</div></div>`;
 const empty = msg => `<div class="card empty">${msg}</div>`;
@@ -546,12 +572,16 @@ Object.entries(CLASSIC).forEach(([k, [tab, title, sub]]) => {
 });
 
 /* ---- Logframe / MEAL plan ---- */
-PAGES.logframe = () => {
-  const ind = IND(); const res = RESULTS.filter(r => !hidden().includes(r));
-  return ph('Logframe', 'Goal → Results → Outputs → Indicators', '<button class="btn" data-act="pdf">⬇ PDF</button>') + `<div class="card tree">` + res.map(r => {
+function lfTree(res) { const ind = IND(); return res.map(r => {
     const xs = ind.filter(i => i.result === r); const outs = [...new Set(xs.map(i => i.output || ''))];
     return `<div class="node" style="border-left:4px solid var(--red);margin-bottom:8px"><b>${esc(r)}</b>: ${esc(RESULT_NAMES[r] || '')}</div><ul>` + outs.map(o => `<li>${o ? `<div class="node"><b>Output</b> ${esc(o)}</div>` : ''}<ul>` + xs.filter(i => (i.output || '') === o).map(i => { const c = calc(i); return `<li><div class="node click" data-act="ind" data-iid="${esc(i.id)}"><div class="row sp"><span><b>${esc(i.code || i.id)}</b> ${esc(i.name)}</span>${chip(c.status, c.label)}</div><div class="small muted">Baseline ${esc(i.baselineText || fmt(i, num(i.baseline)))} · Target ${esc(i.targetText || fmt(i, num(i.target)))} · Current ${fmt(i, c.cur)}${i.mov ? ' · MoV: ' + esc(i.mov) : ''}${i.dataSource ? ' · Source: ' + esc(i.dataSource) : ''}</div></div></li>`; }).join('') + `</ul></li>`).join('') + `</ul>`;
-  }).join('') + `</div>`;
+  }).join(''); }
+PAGES.logframe = () => {
+  const ind = IND(), res = RESULTS.filter(r => !hidden().includes(r));
+  return ph('Logframe', 'Goal → Results → Outputs → Indicators. Click a result to open its full logframe.') + `<div class="grid g3 lfgrid">${res.map(r => { const xs = ind.filter(i => i.result === r), cs = xs.map(calc), outs = new Set(xs.map(i => i.output).filter(Boolean)); const k = st => cs.filter(c => c.status === st).length;
+    return `<div class="card click" data-act="lfres" data-r="${esc(r)}" style="border-top:4px solid var(--red)"><div class="row sp"><b style="font-size:15px">${esc(r)}</b><span class="chip p">${xs.length} indicators</span></div><p class="small" style="margin:6px 0 10px">${esc(RESULT_NAMES[r] || '')}</p>
+     <div class="row small">${chip('good', k('good') + ' on track')}${chip('warn', k('warn') + ' attention')}${chip('bad', k('bad') + ' off track')}${chip('nodata', k('nodata') + ' awaiting')}</div>
+     <div class="small muted" style="margin-top:8px">${outs.size} output${outs.size === 1 ? '' : 's'}: ${esc([...outs].map(o => o.replace(/:.*$/, '')).join(', '))}</div></div>`; }).join('')}</div>`;
 };
 PAGES.mealplan = () => {
   const ind = IND().map(i => Object.assign({}, i, { _freq: i.freqText || i.freq, _base: i.baselineText || fmt(i, num(i.baseline)), _tgt: i.targetText || fmt(i, num(i.target)) }));
@@ -578,10 +608,10 @@ PAGES.calendar = () => {
   const first = new Date(ym[0], ym[1], 1), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
   let cells = ''; for (let k = 0; k < 42; k++) { const d = new Date(start); d.setDate(start.getDate() + k); const its = items.filter(x => x._d && x._d.toDateString() === d.toDateString());
     const rec = items.filter(x => !x._d && monthsOf(x).includes(d.getMonth() + 1) && d.getDate() === 1);
-    cells += `<div style="min-height:92px;border:1px solid var(--line);padding:4px;background:${d.getMonth() === ym[1] ? 'var(--card)' : 'var(--soft)'}"><div class="small ${d.toDateString() === today().toDateString() ? '' : 'muted'}" style="${d.toDateString() === today().toDateString() ? 'color:var(--red);font-weight:800' : ''}">${d.getDate()}</div>${its.concat(rec).map(x => `<div class="chip p" style="display:block;margin:2px 0;white-space:normal;cursor:pointer" data-act="edit" data-coll="calendar" data-rid="${esc(x.id)}">${esc(x._t)}</div>`).join('')}</div>`; }
+    cells += `<div style="min-height:0;overflow:hidden;border:1px solid var(--line);padding:3px 4px;background:${d.getMonth() === ym[1] ? 'var(--card)' : 'var(--soft)'}"><div class="small ${d.toDateString() === today().toDateString() ? '' : 'muted'}" style="${d.toDateString() === today().toDateString() ? 'color:var(--red);font-weight:800' : ''}">${d.getDate()}</div>${its.concat(rec).map(x => `<div class="chip p" style="display:block;margin:2px 0;white-space:normal;cursor:pointer" data-act="edit" data-coll="calendar" data-rid="${esc(x.id)}">${esc(x._t)}</div>`).join('')}</div>`; }
   return ph('MEAL Calendar', 'Reporting deadlines, reviews and assessments', canWrite() ? '<button class="btn pri" data-act="new" data-coll="calendar">+ Add</button>' : '') + tabs +
     `<div class="card"><div class="row sp" style="margin-bottom:8px"><button class="btn sm" data-act="calnav" data-v="-1">‹</button><h2 style="margin:0">${first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2><button class="btn sm" data-act="calnav" data-v="1">›</button></div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr)">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="small muted center" style="padding:4px">${d}</div>`).join('')}${cells}</div>
+    <div class="calgrid" style="display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:auto repeat(6,minmax(0,1fr));height:calc(100vh - 290px)">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="small muted center" style="padding:4px">${d}</div>`).join('')}${cells}</div>
     ${items.filter(x => !x._d && !monthsOf(x).length).length ? `<p class="small muted">${items.filter(x => !x._d && !monthsOf(x).length).length} items have no date — see List view.</p>` : ''}</div>`;
 };
 function collPageBody(coll, title, prefer) { const docs = S.d[coll] || []; return docs.length ? table(coll, title, autoCols(docs, prefer), docs, { actions: r => `<button class="btn sm" data-act="edit" data-coll="${coll}" data-rid="${esc(r.id)}">${canWrite() ? 'Edit' : 'View'}</button>` }) : empty('No records yet.'); }
@@ -654,10 +684,10 @@ function mentorBreakdown() {
     R.map(r => Object.assign({ type: r.type, name: r.name, unique: r.unique, contacts: r.contacts, f: r.f, m: r.m }, Object.fromEntries(r.rounds.flatMap(x => [['r' + x.n + 'l', x.label], ['r' + x.n, x.ps.length]])))));
   return `<div class="kpis" style="margin-bottom:12px">${clinical.map(r => `<div class="card kpi p click" data-act="tdetail" data-rid="${esc(r.t.id)}"><div class="v">${r.unique}</div><div class="l"><b>${esc(r.type)}</b> mentored · ${r.rounds.length} round${r.rounds.length === 1 ? '' : 's'} · ${r.contacts} contacts</div></div>`).join('')}</div>
    <div class="grid g2" style="margin-bottom:12px"><div class="card"><h2>Mentees per round, by type</h2>${chartBox('mR', { type: 'bar', data: { labels: R.map(r => r.type), datasets: [...Array(maxR)].map((_, k) => ({ label: 'Round ' + (k + 1), data: R.map(r => r.rounds[k] ? r.rounds[k].ps.length : null), backgroundColor: PAL[k % PAL.length] })) }, options: { onClick: (e, els) => { if (els.length) roundDetail(R[els[0].index].t.id, els[0].datasetIndex + 1); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; } } })}</div>
-   <div class="card"><h2>Mentorship by type and round <span class="small muted">· click a cell</span></h2><div class="toolbar" style="margin:0 0 6px"><span class="grow"></span>${exportBtns('mentor_rounds')}</div><div class="tbl-wrap" style="max-height:none"><table class="t"><thead><tr><th>Type</th>${[...Array(maxR)].map((_, k) => `<th class="num">Round ${k + 1}</th>`).join('')}<th class="num">Contacts</th><th class="num">Unique HCWs</th><th class="num">F / M</th></tr></thead><tbody>
+   <div class="card"><div class="row sp"><h2 title="A round is one mentorship visit month. Health workers mentored in two rounds count once in Unique HCWs and once per round in Contacts.">Mentorship by type and round <span class="small muted">· click a cell</span></h2><div class="row">${exportBtns('mentor_rounds')}</div></div><div class="tbl-wrap nofit" style="max-height:none"><table class="t"><thead><tr><th>Type</th>${[...Array(maxR)].map((_, k) => `<th class="num">Round ${k + 1}</th>`).join('')}<th class="num">Contacts</th><th class="num">Unique HCWs</th><th class="num">F / M</th></tr></thead><tbody>
    ${R.map(r => `<tr><td class="click nowrap" data-act="tdetail" data-rid="${esc(r.t.id)}" title="${esc(r.name)}"><b>${esc(r.type)}</b></td>${[...Array(maxR)].map((_, k) => { const x = r.rounds[k]; return x ? `<td class="num click" data-act="round" data-rid="${esc(r.t.id)}" data-n="${x.n}"><b>${x.ps.length}</b> <span class="small muted">${esc(x.label.slice(0, 3))}</span></td>` : '<td class="num muted">–</td>'; }).join('')}<td class="num">${r.contacts}</td><td class="num"><b>${r.unique}</b></td><td class="num">${r.f} / ${r.m}</td></tr>`).join('')}
    <tr class="grp"><td title="HMS, HBS, BFHI, IMAM">Clinical total</td>${[...Array(maxR)].map((_, k) => `<td class="num">${clinical.reduce((s, r) => s + (r.rounds[k] ? r.rounds[k].ps.length : 0), 0) || '–'}</td>`).join('')}<td class="num">${clinical.reduce((s, r) => s + r.contacts, 0)}</td><td class="num">${clinical.reduce((s, r) => s + r.unique, 0)}</td><td class="num">${clinical.reduce((s, r) => s + r.f, 0)} / ${clinical.reduce((s, r) => s + r.m, 0)}</td></tr></tbody></table></div>
-   <p class="small muted">A round is one mentorship visit month. Health workers mentored in two rounds count once in “Unique HCWs” and once per round in “Contacts”.</p></div></div>`;
+   </div></div>`;
 }
 function roundDetail(id, n) {
   const r = mentorRounds().find(x => x.t.id === id); if (!r) return; const x = r.rounds[n - 1]; if (!x) return; const by = {}; x.ps.forEach(p => { by[p.facility || '–'] = (by[p.facility || '–'] || 0) + 1; }); chartQueue = [];
@@ -669,7 +699,7 @@ PAGES.trainings = () => {
   const all = S.d.trainings || [], g = S.ui.tg || 'training', ts = all.filter(t => tgroup(t) === g);
   const cnt = t => num(t.participants) ?? (Array.isArray(t.participants) ? t.participants.length : null) ?? num(t.trained) ?? 0;
   const sumG = k => all.filter(t => tgroup(t) === k).reduce((s, t) => s + cnt(t), 0), nG = k => all.filter(t => tgroup(t) === k).length;
-  const tabs = `<div class="grid g3" style="margin-bottom:14px">${TGROUPS.map(([k, l, d]) => `<a href="#" data-act="tg" data-v="${k}" class="card kpi ${k === g ? 'p' : ''}" style="text-decoration:none;color:inherit;${k === g ? 'border-left-color:var(--red);background:var(--red-l)' : ''}"><div class="v">${sumG(k).toLocaleString()}</div><div class="l"><b>${l}</b> · ${nG(k)} ${k === 'meeting' ? 'meetings' : 'sessions'} · participants</div><div class="small muted">${d}</div></a>`).join('')}</div>`;
+  const tabs = `<div class="grid g3 tgtiles" style="margin-bottom:10px">${TGROUPS.map(([k, l, d]) => `<a href="#" data-act="tg" data-v="${k}" class="card kpi ${k === g ? 'p' : ''}" style="text-decoration:none;color:inherit;${k === g ? 'border-left-color:var(--red);background:var(--red-l)' : ''}"><div class="v">${sumG(k).toLocaleString()}</div><div class="l"><b>${l}</b> · ${nG(k)} ${k === 'meeting' ? 'meetings' : 'sessions'} · participants</div><div class="small muted">${d}</div></a>`).join('')}</div>`;
   const byCode = ts.map(t => [t.code || t.id, cnt(t)]);
   const facs = {}; ts.forEach(t => (Array.isArray(t.participants) ? t.participants : []).forEach(p => { const f = p.facility || 'Other'; facs[f] = (facs[f] || 0) + 1; }));
   const sex = { F: 0, M: 0 }; ts.forEach(t => (Array.isArray(t.participants) ? t.participants : []).forEach(p => { if (p.sex === 'F' || p.sex === 'M') sex[p.sex]++; }));
@@ -678,11 +708,11 @@ PAGES.trainings = () => {
   const label = TGROUPS.find(x => x[0] === g)[1];
   const rows = ts.map(t => Object.assign({}, t, { _n: cnt(t), _when: t.date || val(t.dates) || (num(t.month) ? MN[num(t.month) - 1] : ''), _mod: val(t.modules), _f: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'F').length : '') , _m: (Array.isArray(t.participants) ? t.participants.filter(p => p.sex === 'M').length : '') }));
   return ph('Trainings, Mentorships & Meetings', `${all.length} activities · ${all.reduce((s, t) => s + cnt(t), 0).toLocaleString()} participants in total`, canWrite() ? `<button class="btn pri" data-act="new" data-coll="trainings">+ Add</button>` : '') + tabs + (g === 'mentorship' ? mentorBreakdown() : '') +
-    (ts.length ? `<div class="grid g2"><div class="card"><h2>${label}: participants by ${g === 'meeting' ? 'meeting' : 'course'}</h2>${chartBox('tC', { type: 'bar', data: { labels: byCode.map(x => x[0]), datasets: [{ label: 'Participants', data: byCode.map(x => x[1]), backgroundColor: PAL[0] }] }, options: { onClick: (e, els) => { if (els.length) trainingDetail(ts[els[0].index].id); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; }, plugins: { legend: { display: false } } } })}</div>
+    (ts.length ? (g === 'mentorship' ? '' : `<div class="grid g4c"><div class="card"><h2>${label}: participants by ${g === 'meeting' ? 'meeting' : 'course'}</h2>${chartBox('tC', { type: 'bar', data: { labels: byCode.map(x => x[0]), datasets: [{ label: 'Participants', data: byCode.map(x => x[1]), backgroundColor: PAL[0] }] }, options: { onClick: (e, els) => { if (els.length) trainingDetail(ts[els[0].index].id); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; }, plugins: { legend: { display: false } } } })}</div>
     <div class="card"><h2>${label}: participants by facility</h2>${chartBox('tF', { type: 'bar', data: { labels: Object.keys(facs), datasets: [{ label: 'Participants', data: Object.values(facs), backgroundColor: PAL[1] }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } })}</div>
     <div class="card"><h2>${label}: by sex</h2>${chartBox('tS', { type: 'doughnut', data: { labels: ['Female', 'Male'], datasets: [{ data: [sex.F, sex.M], backgroundColor: [PAL[0], PAL[1]] }] }, options: { cutout: '55%', plugins: { legend: { position: 'right' } } } })}</div>
     ${prepost.length ? `<div class="card"><h2>${label}: average pre- vs post-test score</h2>${chartBox('tP', { _pct: true, type: 'bar', data: { labels: prepost.map(x => x[0]), datasets: [{ label: 'Pre-test', data: prepost.map(x => x[1] === null ? null : Math.round(x[1] * 100)), backgroundColor: PAL[2] }, { label: 'Post-test', data: prepost.map(x => x[2] === null ? null : Math.round(x[2] * 100)), backgroundColor: PAL[3] }] }, options: { scales: { y: { max: 110, ticks: { callback: v => v + '%' } } } } })}</div>` : ''}</div>
-    <div style="margin-top:14px">${table('trainings_' + g, label, [['code', 'Code', '', false, r => `<a href="#" data-act="tdetail" data-rid="${esc(r.id)}"><b>${esc(r.code || r.id)}</b></a>`], ['name', 'Name', '', false, r => `<a href="#" data-act="tdetail" data-rid="${esc(r.id)}">${esc(r.name || '')}</a>`], ['type', 'Type'], ['_when', 'When'], ['_n', 'Participants', 'num'], ['_f', 'Female', 'num'], ['_m', 'Male', 'num'], ['_mod', 'Modules'], ['wpActivity', 'Work plan activity']], rows, { actions: r => `<button class="btn sm" data-act="edit" data-coll="trainings" data-rid="${esc(r.id)}">${canWrite() ? 'Edit' : 'View'}</button>` })}</div>` : empty('No ' + label.toLowerCase() + ' recorded yet.'));
+    `) + (g === 'mentorship' ? '' : `<div style="margin-top:12px">${table('trainings_' + g, label, [['code', 'Code', '', false, r => `<a href="#" data-act="tdetail" data-rid="${esc(r.id)}"><b>${esc(r.code || r.id)}</b></a>`], ['name', 'Name', '', false, r => `<a href="#" data-act="tdetail" data-rid="${esc(r.id)}">${esc(r.name || '')}</a>`], ['type', 'Type'], ['_when', 'When'], ['_n', 'Participants', 'num'], ['_f', 'Female', 'num'], ['_m', 'Male', 'num'], ['_mod', 'Modules'], ['wpActivity', 'Work plan activity']], rows, { actions: r => `<button class="btn sm" data-act="edit" data-coll="trainings" data-rid="${esc(r.id)}">${canWrite() ? 'Edit' : 'View'}</button>` })}</div>`) : empty('No ' + label.toLowerCase() + ' recorded yet.'));
 };
 const _oldTrainings = () => {
   const ts = S.d.trainings || [];
@@ -716,14 +746,14 @@ PAGES.dqa = () => {
   const c = v => v === null ? 'nodata' : v >= 90 ? 'good' : v >= 70 ? 'warn' : 'bad';
   return ph('Data Quality (RDQA)', `${xs.length} facility assessments${xs[0] ? ' · ' + esc(xs[0].round || '') + ' · ' + esc(xs[0].period || '') : ''}`) +
    (dist ? `<div class="grid g4" style="margin-bottom:14px">${dims.map(([k, l]) => num(dist[k]) !== null ? `<div class="card kpi ${TONE[c(num(dist[k]))] || ''}"><div class="v">${num(dist[k]).toFixed(1)}%</div><div class="l">District ${l.toLowerCase()}</div></div>` : '').join('')}</div>` : '') +
-   `<div class="card" style="margin-bottom:14px"><h2>Scores by facility</h2>${chartBox('dq', { _pct: true, type: 'bar', data: { labels: xs.map(x => x.facility), datasets: dims.map(([k, l], j) => ({ label: l, data: xs.map(x => num(x[k])), backgroundColor: PAL[j] })) }, options: { scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } } }, true)}</div>` +
+   `<div class="card" style="margin-bottom:14px"><h2>Scores by facility</h2>${chartBox('dq', { _pct: true, type: 'bar', data: { labels: xs.map(x => x.facility), datasets: dims.map(([k, l], j) => ({ label: l, data: xs.map(x => num(x[k])), backgroundColor: PAL[j] })) }, options: { scales: { y: { max: 100, ticks: { callback: v => v + '%' } } } } })}</div>` +
    table('dqa', 'RDQA scores', [['facility', 'Facility'], ['round', 'Round'], ['date', 'Date', '', false, r => fdate(r.date)]].concat(dims.map(([k, l]) => [k, l + ' %', 'num', false, r => num(r[k]) === null ? '–' : `<span class="chip ${TONE[c(num(r[k]))] || ''}">${num(r[k]).toFixed(1)}</span>`])).concat([['issue', 'Main issue'], ['status', 'Status']]), xs);
 };
 PAGES.sqa = () => {
   const xs = (S.d.sqa || []).filter(d => d.kind !== 'domains'), areas = [['ld', 'Labour & delivery'], ['pnc', 'PNC'], ['maiycn', 'MIYCN'], ['imam', 'IMAM'], ['average', 'Average']];
   const c = v => v === null ? 'nodata' : v >= 4 ? 'good' : v >= 3 ? 'warn' : 'bad';
   return ph('Service Quality (SQA)', `${xs.length} facility assessments · scores out of 5`) +
-   `<div class="card" style="margin-bottom:14px"><h2>Scores by facility and service area</h2>${chartBox('sq', { type: 'bar', data: { labels: xs.map(x => x.facility), datasets: areas.map(([k, l], j) => ({ label: l, data: xs.map(x => num(x[k])), backgroundColor: k === 'average' ? '#111' : PAL[j] })) }, options: { scales: { y: { min: 0, max: 5 } } } }, true)}</div>` +
+   `<div class="card" style="margin-bottom:14px"><h2>Scores by facility and service area</h2>${chartBox('sq', { type: 'bar', data: { labels: xs.map(x => x.facility), datasets: areas.map(([k, l], j) => ({ label: l, data: xs.map(x => num(x[k])), backgroundColor: k === 'average' ? '#111' : PAL[j] })) }, options: { scales: { y: { min: 0, max: 5 } } } })}</div>` +
    table('sqa', 'SQA scores', [['facility', 'Facility'], ['round', 'Round'], ['date', 'Date', '', false, r => fdate(r.date)]].concat(areas.map(([k, l]) => [k, l, 'num', false, r => num(r[k]) === null ? '–' : `<span class="chip ${TONE[c(num(r[k]))] || ''}">${num(r[k]).toFixed(1)}</span>`])).concat([['strongDomain', 'Strongest domain'], ['weakDomain', 'Weakest domain']]), xs);
 };
 PAGES.learning = () => {
@@ -731,7 +761,7 @@ PAGES.learning = () => {
   return ph('Evaluations & Learning', 'Baseline, assessments and lessons learned', canWrite() ? `<button class="btn pri" data-act="new" data-coll="${tab}">+ Add</button>` : '') +
    `<div class="tabs"><button data-act="lt" data-v="evals" class="${tab === 'evals' ? 'on' : ''}">Evaluations (${(S.d.evals || []).length})</button><button data-act="lt" data-v="learning" class="${tab === 'learning' ? 'on' : ''}">Lessons & learning (${(S.d.learning || []).length})</button></div>` +
    (tab === 'evals' ? collPageBody('evals', 'Evaluations', ['name', 'type', 'start', 'end', 'status', 'lead', 'findings']) :
-    `<div class="grid g3">${(S.d.learning || []).map(l => `<div class="card"><div class="row sp"><span class="chip p">${esc(l.type || 'Learning')}</span><span class="small muted">${fdate(l.date)}</span></div><h3 style="margin-top:8px">${esc(l.title || l.id)}</h3><p class="small">${esc(l.detail || '')}</p>${l.change ? `<p class="small"><b>What changed:</b> ${esc(l.change)}</p>` : ''}<div class="small muted">${esc(l.source || '')}${l.result ? ' · ' + esc(l.result) : ''}</div>${canWrite() ? `<div class="right"><button class="btn sm" data-act="edit" data-coll="learning" data-rid="${esc(l.id)}">Edit</button></div>` : ''}</div>`).join('') || empty('No lessons yet.')}</div>`);
+    `<div class="grid g3 fitgrid">${(S.d.learning || []).map(l => `<div class="card"><div class="row sp"><span class="chip p">${esc(l.type || 'Learning')}</span><span class="small muted">${fdate(l.date)}</span></div><h3 style="margin-top:8px">${esc(l.title || l.id)}</h3><p class="small">${esc(l.detail || '')}</p>${l.change ? `<p class="small"><b>What changed:</b> ${esc(l.change)}</p>` : ''}<div class="small muted">${esc(l.source || '')}${l.result ? ' · ' + esc(l.result) : ''}</div>${canWrite() ? `<div class="right"><button class="btn sm" data-act="edit" data-coll="learning" data-rid="${esc(l.id)}">Edit</button></div>` : ''}</div>`).join('') || empty('No lessons yet.')}</div>`);
 };
 PAGES.checklists = () => collPage('checklists', 'Checklists', 'Supervision and readiness checklists', ['name', 'title', 'facility', 'date', 'status']);
 PAGES.evidence = () => {
@@ -744,6 +774,15 @@ PAGES.messages = () => collPage('notifications', 'Messaging', 'Notifications and
 
 /* ---- Reports ---- */
 PAGES.reports = () => {
+  const ind = IND().filter(i => i.freq !== 'survey'), per = S.ui.rper || 'S1', cs = ind.map(i => [i, calc(i)]), k = st => cs.filter(x => x[1].status === st).length;
+  reportFull(); // registers the Excel table
+  const res = RESULTS.filter(r => !hidden().includes(r)).map(r => { const xs = cs.filter(x => x[0].result === r); const pr = xs.filter(x => x[1].ach !== null); return [r, xs, pr.length ? pr.reduce((s, x) => s + Math.min(x[1].ach, 1.5), 0) / pr.length : null]; });
+  return ph('Reports', 'Indicator performance summary. Open the full report or download the one-page SMT brief.', `<select class="in" data-act="rper">${[['Q1', 'Q1 (Jan–Mar)'], ['Q2', 'Q2 (Apr–Jun)'], ['Q3', 'Q3 (Jul–Sep)'], ['Q4', 'Q4 (Oct–Dec)'], ['S1', 'Semi-annual 1 (Jan–Jun)'], ['S2', 'Semi-annual 2 (Jul–Dec)'], ['Y', 'Annual']].map(([v, l]) => `<option value="${v}" ${v === per ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="smt">⬇ 1-page SMT report (PDF)</button><button class="btn" data-act="fullreport">View full report ▸</button>${exportBtns('report')}`) +
+   `<div class="kpis" style="margin-bottom:12px">${[['good', 'On track'], ['warn', 'Needs attention'], ['bad', 'Off track'], ['nodata', 'Awaiting data']].map(([st, l]) => `<div class="card kpi ${TONE[st] || ''} click" data-act="status" data-st="${st}"><div class="v">${k(st)}</div><div class="l">${l}</div></div>`).join('')}</div>
+   <div class="grid g2"><div class="card"><h2>Pace by result <span class="small muted">· click a bar</span></h2>${chartBox('rpRes', { _pct: true, type: 'bar', data: { labels: res.map(x => x[0]), datasets: [{ data: res.map(x => x[2] === null ? null : Math.round(x[2] * 100)), backgroundColor: res.map(x => x[2] === null ? COLOR.nodata : x[2] >= S.cfg.green ? COLOR.good : x[2] >= S.cfg.amber ? COLOR.warn : COLOR.bad) }] }, options: { onClick: (e, els) => { if (els.length) statusList(null, res[els[0].index][0]); }, indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { suggestedMax: 120 } } } })}</div>
+   <div class="card"><h2>By result</h2><table class="t"><thead><tr><th>Result</th><th class="num">Ind.</th><th class="num">On track</th><th class="num">Attention</th><th class="num">Off track</th><th class="num">Awaiting</th></tr></thead><tbody>${res.map(([r, xs]) => `<tr class="click" data-act="status" data-res="${esc(r)}"><td><b>${esc(r)}</b><div class="small muted">${esc(RESULT_NAMES[r] || '')}</div></td><td class="num">${xs.length}</td>${['good', 'warn', 'bad', 'nodata'].map(st => `<td class="num">${xs.filter(x => x[1].status === st).length}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+};
+function reportFull() {
   const ind = IND(), per = S.ui.rper || 'S1'; const mmax = { Q1: 3, Q2: 6, Q3: 9, Q4: 12, S1: 6, S2: 12, Y: 12 }[per], mmin = { Q1: 1, Q2: 4, Q3: 7, Q4: 10, S1: 1, S2: 7, Y: 1 }[per];
   const val4 = i => { let s = 0, n = 0; for (let m = mmin; m <= mmax; m++) { const v = num((i.actuals || {})[m]); if (v !== null) { s += v; n++; } } return n ? (i.agg === 'sum' ? s : s / n) : null; };
   const rows = ind.map(i => { const c = calc(i); return { id: i.id, code: i.code, result: i.result, name: i.name, baseline: fmt(i, num(i.baseline)), target: fmt(i, num(i.target)), period: fmt(i, val4(i)), ytd: fmt(i, c.cur), pct: pct(c.pctAnnual), status: c.label, _st: c.status }; });
@@ -788,12 +827,15 @@ function userForm(u) {
 
 /* ================= events ================= */
 const ACT = {
-  burger: () => { if (innerWidth <= 900) $('#side').classList.toggle('open'); else { const c = document.body.classList.toggle('collapsed'); try { localStorage.setItem('hub_side', c ? '0' : '1'); } catch (e) {} setTimeout(() => CHARTS.forEach(ch => ch.resize()), 220); } },
+  burger: () => { if (innerWidth <= 900) $('#side').classList.toggle('open'); else { const p = document.body.classList.toggle('pinned'); try { localStorage.setItem('hub_pin', p ? '1' : '0'); } catch (e) {} setTimeout(() => { CHARTS.forEach(ch => ch.resize()); fitPage(); }, 230); } },
   theme: () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('hub_theme', t); } catch (e) {} render(); },
   refresh: async () => { toast('Refreshing…'); await loadAll(); S.ui.users = null; render(); },
   acct: () => $('#acct').classList.toggle('open'),
   logout: async () => { try { await api('POST', '/api/logout'); } catch (e) {} signedOut(); },
   ind: el => indDetail(el.dataset.iid),
+  viewall: el => { const f = VIEWALL[el.dataset.g]; if (f) f(); },
+  lfres: el => openModal(`<h2>Logframe — ${esc(el.dataset.r)}</h2><div class="tree">${lfTree([el.dataset.r])}</div>`, true),
+  fullreport: () => openModal(reportFull(), true),
   status: el => statusList(el.dataset.st || null, el.dataset.res || null),
   tdetail: el => trainingDetail(el.dataset.rid),
   round: el => roundDetail(el.dataset.rid, +el.dataset.n),
@@ -864,6 +906,7 @@ async function saveCell(el) {
   catch (er) { el.style.background = 'var(--r-l)'; toast(er.message); }
 }
 
-try { if (localStorage.getItem('hub_side') === '0') document.body.classList.add('collapsed'); } catch (e) {}
+try { if (localStorage.getItem('hub_pin') === '1') document.body.classList.add('pinned'); } catch (e) {}
+let _rz = null; window.addEventListener('resize', () => { clearTimeout(_rz); _rz = setTimeout(() => { if (S.user && S.loaded) render(); }, 250); });
 boot();
 })();
