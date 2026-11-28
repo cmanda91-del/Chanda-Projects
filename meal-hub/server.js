@@ -38,8 +38,12 @@ const sign = v => v + '.' + crypto.createHmac('sha256', SECRET).update(v).digest
 function unsign(s) { if (!s) return null; const i = s.lastIndexOf('.'); if (i < 0) return null; const v = s.slice(0, i); const a = Buffer.from(sign(v)), b = Buffer.from(s); return a.length === b.length && crypto.timingSafeEqual(a, b) ? v : null; }
 function cookies(req) { const o = {}; (req.headers.cookie || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); }); return o; }
 const qUserById = db.prepare('SELECT id,username,name,role FROM users WHERE id=?');
+function bearer(req) {
+  const h = String(req.headers.authorization || ''); if (/^Bearer\s+/i.test(h)) return h.replace(/^Bearer\s+/i, '').trim();
+  try { return new URL(req.url, 'http://x').searchParams.get('access_token') || ''; } catch (_) { return ''; }
+}
 function currentUser(req) {
-  const v = unsign(cookies(req).hub_sess); if (!v) return null;
+  const v = unsign(bearer(req) || cookies(req).hub_sess); if (!v) return null;
   const [id, exp] = v.split('|'); if (Date.now() > Number(exp)) return null;
   const u = qUserById.get(Number(id)); return u ? Object.assign({}, u) : null;
 }
@@ -182,10 +186,22 @@ async function mcp(req, res) {
   res.end(JSON.stringify(Array.isArray(msg) ? out : out[0]));
 }
 
+// ---------- CORS for the Lovable front end (and any origin listed in CORS_ORIGINS) ----------
+const CORS_LIST = String(process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const CORS_RE = /^https:\/\/([a-z0-9-]+\.)*(lovable\.app|lovableproject\.com|lovable\.dev)$/i;
+function corsHeaders(req) {
+  const o = req.headers.origin; if (!o || !(CORS_LIST.includes(o) || CORS_RE.test(o))) return null;
+  return { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+}
+
 // ---------- routes ----------
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname, m = req.method;
+  if (p.startsWith('/api/') && !p.startsWith('/api/intake/')) {
+    const ch = corsHeaders(req);
+    if (ch) { if (m === 'OPTIONS') { res.writeHead(204, ch); return res.end(); } for (const [k, v] of Object.entries(ch)) res.setHeader(k, v); }
+  }
   const user = currentUser(req);
   const secure = req.headers['x-forwarded-proto'] === 'https';
 
@@ -201,7 +217,7 @@ async function handle(req, res) {
     const u = db.prepare('SELECT * FROM users WHERE username=?').get(String(username || '').toLowerCase().trim());
     if (!u || !check(String(password || ''), u.pass_hash)) { await new Promise(r => setTimeout(r, 400)); return send(res, 401, { error: 'Wrong username or password' }); }
     const days = 14, tok = sign(u.id + '|' + (Date.now() + days * 864e5));
-    return send(res, 200, { ok: true }, { 'Set-Cookie': `hub_sess=${encodeURIComponent(tok)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${secure ? '; Secure' : ''}` });
+    return send(res, 200, { ok: true, token: tok, user: { id: u.id, username: u.username, name: u.name, role: u.role } }, { 'Set-Cookie': `hub_sess=${encodeURIComponent(tok)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86400}${secure ? '; Secure' : ''}` });
   }
   if (p === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'hub_sess=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' });
 
