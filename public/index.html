@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kwacha loan book</title>
+<meta name="description" content="Free phone app to track money you lend and receive in kwacha, with due date reminders and monthly summaries. Your records stay on your phone.">
+<meta property="og:title" content="Kwacha loan book"><meta property="og:description" content="Track money you lend and receive. Your records stay on your phone."><meta property="og:type" content="website">
+<meta name="theme-color" content="#07473b"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<script src="/standalone.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1614);--ink:light-dark(#0c211c,#eef5f2);--mut:light-dark(#50645e,#a3b8b1);--card:light-dark(#eff5f2,#172421);--line:light-dark(#d5e2dc,#2b3d38);--deep:light-dark(#07473b,#0a3a31);--lent:light-dark(#0b6b58,#4fbfa3);--hot:#f0883e;--sun:#ffd166;--bad:light-dark(#b3261e,#ff9b8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:auto;padding:0 16px 120px}
+h1,h2,h3,p{margin:0}h1{font-size:20px;font-weight:600}h2{font-size:18px;font-weight:600;margin:28px 0 8px}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:14px;background:var(--card);padding:8px 14px;cursor:pointer}
+button.go{background:var(--hot);color:#0c0d0e;font-weight:600}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.mut{color:var(--mut);font-size:14px}.bad{color:var(--bad);font-weight:500}
+.r{display:flex;align-items:center;justify-content:space-between;gap:10px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#note{background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
+#note button{background:transparent;text-decoration:underline;padding:0;min-height:44px}
+.row{display:flex;width:100%;text-align:left;justify-content:space-between;gap:12px;background:transparent;border-radius:0;border-bottom:1px solid var(--line);padding:12px 0}
+.row>:first-child{overflow-wrap:anywhere}.row>:last-child{text-align:right;flex:none}
+.row b{font-weight:600;display:block}
+#net{font-size:clamp(40px,13vw,60px);font-weight:500;line-height:1.05;letter-spacing:-.03em;overflow-wrap:anywhere}
+.scale{margin:18px 0 0}
+.big{margin-bottom:12px}.big b{font-size:24px;font-weight:500}
+.bar{height:30px;border-radius:8px;background:var(--lent);transition:width .3s}.bar.in{background:var(--hot)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.facts b{display:block;font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.mon{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:transparent;border-radius:8px;padding:8px}
+.mon[aria-pressed=true]{background:var(--card)}
+.mon .bar{height:9px;margin:3px 0}.mon span:last-child{text-align:right;font-size:14px;line-height:1.35}
+.hero{position:relative;background:var(--deep);color:#fff;margin:0 calc(50% - 50vw);padding:18px max(16px,calc(50vw - 304px)) 30px;border-radius:0 0 30px 30px;overflow:hidden;isolation:isolate}
+.hero .cloth{position:absolute;inset:0 0 0 auto;width:min(62%,420px);height:100%;z-index:-1;opacity:.5;-webkit-mask:linear-gradient(90deg,transparent,#000);mask:linear-gradient(90deg,transparent,#000)}
+.hero .mut{color:#c5ddd5}.hero button{background:#ffffff26;color:#fff}.hero .bar{background:#fff}.hero .bar.in{background:var(--hot)}
+#t-month .cloth{opacity:.25}
+#ring{width:124px;height:124px;flex:none;background:var(--deep);border-radius:50%}#ring text{fill:#fff;text-anchor:middle}
+#owed{font-size:clamp(36px,11vw,52px);font-weight:600;line-height:1.05;letter-spacing:-.02em;overflow-wrap:anywhere}
+.rem{background:var(--card);border-radius:18px;padding:14px;margin-top:10px}.rem.now{background:light-dark(#ffe9d6,#3b2616)}.rem.over{background:light-dark(#fde4e1,#3d1d1a)}
+.rem b{font-size:18px;font-weight:600}.rem .acts{margin-top:10px}.rem .acts button:not(.go){background:var(--bg)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tiles div{background:var(--card);border-radius:18px;padding:14px}
+.tiles b{display:block;font-size:24px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}.tiles .a{background:var(--lent);color:light-dark(#fff,#08201a)}.tiles .b{background:var(--hot);color:#23120a}.tiles .a .mut,.tiles .b .mut{color:inherit}
+#cols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border-radius:18px;padding:14px 8px 6px}
+#cols button{background:transparent;padding:0;font-size:14px}#cols .c{display:flex;gap:4px;height:150px;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
+#cols i{width:38%;max-width:22px;background:var(--lent);border-radius:6px 6px 0 0}#cols i+i{background:var(--hot)}
+.key{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--lent);margin:0 5px 0 0}.key.in{background:var(--hot);margin-left:12px}
+.owe{display:block;width:100%;text-align:left;background:transparent;padding:8px 0}.owe .t{height:12px;border-radius:6px;background:var(--card);margin-top:4px;overflow:hidden}.owe .t i{display:block;height:100%;border-radius:6px;background:var(--lent)}.owe .late i{background:var(--bad)}
+.empty{background:var(--card);border-radius:14px;padding:22px;margin-top:20px}.empty .r{justify-content:flex-start;flex-wrap:wrap;margin-top:14px}.empty button:not(.go){background:var(--bg)}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="ch" width="84" height="84" patternUnits="userSpaceOnUse"><path d="M42 0 84 42 42 84 0 42z" fill="#0f6a58"/><path d="M42 14 70 42 42 70 14 42z" fill="#f0883e"/><path d="M42 27 57 42 42 57 27 42z" fill="#07473b"/><circle cx="42" cy="42" r="6" fill="#ffd166"/><g fill="none" stroke="#ffd166" stroke-width="4"><circle r="13"/><circle cx="84" r="13"/><circle cy="84" r="13"/><circle cx="84" cy="84" r="13"/></g></pattern><rect id="cl" width="600" height="700" fill="url(#ch)"/></defs></svg>
+<main>
+<div id="note" hidden></div>
+<section id="t-home">
+  <div class="hero"><svg class="cloth" aria-hidden="true"><use href="#cl"/></svg><h1>Loan book</h1><div class="r" style="margin-top:14px"><div><p class="mut">Still owed to you</p><p id="owed">…</p><p id="owedl" class="mut" style="margin-top:6px"></p></div><svg id="ring" viewBox="0 0 124 124" role="img"></svg></div></div>
+  <div id="empty0"></div>
+  <h2>Reminders</h2><div id="rems"></div>
+  <h2 id="tmh">This month</h2><div class="tiles" id="tiles"></div>
+  <h2>Last six months</h2><p class="mut" style="margin-bottom:8px"><span class="key"></span>Lent<span class="key in"></span>Received. Tap a month for its summary.</p><div id="cols"></div>
+  <h2>Who owes you most</h2><div id="owe"></div>
+  <h2>Your data</h2><p class="mut">Your records are saved only on this phone, in this browser. They are never sent to a server, and clearing browser data deletes them. Add the app to your home screen and back up often.</p>
+  <div class="acts"><button id="backup">Back up</button><button id="restore">Restore backup</button><button id="share">Share app</button><button id="install" class="go" hidden>Install app</button></div><input type="file" id="file" accept=".json,application/json" hidden><p id="msg" class="mut" role="status" style="margin-top:8px"></p>
+</section>
+<section id="t-month" hidden>
+  <div class="hero"><svg class="cloth" aria-hidden="true"><use href="#cl"/></svg><div class="r"><button id="prev" aria-label="Previous month">‹</button><h1 id="mname"></h1><button id="next" aria-label="Next month">›</button></div>
+  <p class="mut" id="netl" style="margin-top:18px">Loading your book…</p>
+  <p id="net"></p>
+  <div class="scale">
+    <div class="big"><div class="r"><span>Lent out</span><b id="lent"></b></div><div class="bar" id="lentb"></div></div>
+    <div class="big"><div class="r"><span>Received</span><b id="got"></b></div><div class="bar in" id="gotb"></div></div>
+  </div></div>
+  <div class="facts" id="facts"></div>
+  <div id="empty"></div>
+  <h2>Month by month</h2><div id="months"></div>
+  <div class="r"><h2 id="acth">Activity</h2></div><div id="act"></div>
+  <div class="r" style="justify-content:flex-start;flex-wrap:wrap;margin-top:18px"><button id="copy">Copy summary</button><button id="csv" hidden>Download CSV</button></div>
+</section>
+<section id="t-loans" hidden>
+  <div class="hero" style="padding-bottom:22px"><svg class="cloth" aria-hidden="true"><use href="#cl"/></svg><h1 style="font-size:28px">Loans</h1></div>
+  <style>
+  #q,.f input,.f select{width:100%;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;font-size:16px}
+  #q{margin:12px 0}
+  #fil{display:flex;gap:6px;flex-wrap:wrap}#fil button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+  </style>
+  <input id="q" type="search" placeholder="Search name or phone" aria-label="Search loans">
+  <div id="fil"></div><div id="list" style="margin-top:8px"></div>
+</section>
+<section id="t-people" hidden><div class="hero" style="padding-bottom:22px"><svg class="cloth" aria-hidden="true"><use href="#cl"/></svg><h1 style="font-size:28px">Borrowers</h1></div><div id="ppl" style="margin-top:8px"></div></section>
+</main>
+<style>
+nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:8px max(12px,calc(50vw - 320px)) calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;z-index:2}
+nav{background:var(--bg)}nav button{position:relative;padding:4px 0;background:transparent;font-size:13px;line-height:1.3;color:var(--mut)}nav svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-current]{color:var(--lent);font-weight:600}nav button.go{color:#23120a;border-radius:18px;margin:0 4px}
+#badge{position:absolute;top:0;left:calc(50% + 6px);background:var(--bad);color:var(--bg);border-radius:10px;min-width:20px;padding:0 5px;font-weight:600}
+dialog{border:0;padding:20px 16px calc(20px + env(safe-area-inset-bottom,0px));margin:auto auto 0;width:100%;max-width:640px;max-height:92dvh;overflow:auto;background:var(--bg);color:var(--ink);border-radius:18px 18px 0 0}
+dialog::backdrop{background:#000a}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.f label{display:grid;gap:4px;font-size:14px;align-content:start}.f .w{grid-column:1/-1}
+.tot{background:var(--card);border-radius:10px;padding:12px}.tot b{font-size:22px;font-weight:600}
+#err:empty{display:none}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+#toast{position:fixed;left:16px;right:16px;bottom:90px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:9}
+</style>
+<nav><button data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Home<span id="badge" hidden></span></button><button data-tab="month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Month</button><button class="go" id="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Lend</button><button data-tab="loans"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v11H4zM4 11h16M8 15h3"/></svg>Loans</button><button data-tab="people"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg>Borrowers</button></nav>
+<dialog id="dlg" aria-label="Loan"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const $=i=>document.getElementById(i), H=window.claude?.hot;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const r2=x=>Math.round(x*100)/100, sum=(a,f)=>r2(a.reduce((s,x)=>s+f(x),0));
+const K=x=>(x<0?'−':'')+'K'+Math.abs(x).toLocaleString('en-GB',{minimumFractionDigits:x%1?2:0,maximumFractionDigits:2});
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date()), day=(s,n)=>{const[y,m,d]=s.split('-');return iso(new Date(+y,m-1,+d+n))};
+const mk=(k,n)=>{const[y,m]=k.split('-');return iso(new Date(+y,m-1+n,1)).slice(0,7)};
+const mn=(k,o)=>{const[y,m]=k.split('-');return new Date(+y,m-1,1).toLocaleDateString('en-GB',o||{month:'long',year:'numeric'})};
+const dn=s=>{const[y,m,d]=String(s).split('-');return new Date(+y,m-1,+d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
+const left=s=>{const u=x=>{const[y,m,d]=x.split('-');return Date.UTC(+y,m-1,+d)};return Math.round((u(s)-u(today()))/864e5)};
+const when=n=>n<0?`Overdue by ${-n} day${n===-1?'':'s'}`:n===0?'Due today':n===1?'Due tomorrow':`Due in ${n} days`;
+const msg=l=>`Hello ${l.name}, a reminder that ${K(l.bal)} is left to pay on your loan of ${K(l.amt)} from ${dn(l.date)}. It ${l.st==='late'?'was':'is'} due on ${dn(l.due)}. Thank you.`;
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+// ---- state. mode: load | live | temp (no storage) | sample
+let S={tab:'home',m:today().slice(0,7),q:'',f:'open',mode:'load'}, col=null, dl=null, live=[], mem=[], dlg=null, pend=null, tt;
+const raw=()=>S.mode==='live'?live:mem;
+const calc=l=>{const pays=Object.entries(l.pays||{}).filter(([,p])=>p).map(([id,p])=>({...p,id,amt:+p.amt||0})).sort((a,b)=>a.date<b.date?1:-1);
+  const amt=+l.amt||0,total=r2(amt*(1+(+l.rate||0)/100)),paid=sum(pays,p=>p.amt),bal=r2(total-paid);
+  return{...l,amt,total,pays,paid,bal,st:bal<=0?'paid':l.due<today()?'late':'open'}};
+const loans=()=>raw().map(calc);
+const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=b[k]&&typeof b[k]==='object'?merge(o[k]||{},b[k]):b[k];return o};
+async function put(id,data,isNew){
+  if(S.mode==='live'){const d=col.doc(id);await(isNew?d.set(data):d.update(data))}
+  else{mem=isNew?[...mem,{...data,id}]:mem.map(l=>l.id===id?merge(l,data):l);render()}}
+async function del(id){if(S.mode==='live')await col.doc(id).delete();else{mem=mem.filter(l=>l.id!==id);render()}}
+const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3500)};
+const why=e=>e?.code==='quota_exceeded'?'Storage is full. Delete old settled loans and try again.':'Could not save. Check your connection and try again.';
+const copy=(t,ok)=>navigator.clipboard.writeText(t).then(()=>toast(ok),()=>toast('Copying was blocked on this device'));
+
+// ---- month figures
+function month(k,ls=loans()){
+  const out=ls.filter(l=>l.date.slice(0,7)===k),inn=ls.flatMap(l=>l.pays.filter(p=>p.date.slice(0,7)===k).map(p=>({...p,l})));
+  const lent=sum(out,l=>l.amt),got=sum(inn,p=>p.amt),int=sum(inn,p=>p.l.total?p.amt*(p.l.total-p.l.amt)/p.l.total:0);
+  return{out,inn,lent,got,int,net:r2(got-lent)}}
+
+function render(){
+  const ls=loans(),L=S.mode==='load',cur=today().slice(0,7);
+  for(const t of['home','month','loans','people']){$('t-'+t).hidden=S.tab!==t;const b=document.querySelector(`[data-tab=${t}]`);S.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')}
+  $('add').disabled=L;
+  const n=$('note');n.hidden=!(S.mode==='temp'||S.mode==='sample'||S.warn);
+  n.innerHTML=S.mode==='sample'?'Sample data. Nothing here is saved. <button id="exit">Go to my own book</button>':S.mode==='temp'?'This browser is blocking storage, so entries will be lost when you close the app. Turn off private browsing and open it again.':esc(S.warn||'');
+  // month
+  const m=month(S.m,ls),mx=Math.max(m.lent,m.got,1),open=ls.filter(l=>l.st!=='paid'),late=ls.filter(l=>l.st==='late');
+  $('mname').textContent=mn(S.m);$('next').disabled=S.m>=cur;
+  $('netl').textContent=L?'Loading your book…':m.net<0?'More lent than received':m.net>0?'More received than lent':'Net for the month';
+  $('net').textContent=L?'…':K(Math.abs(m.net));
+  $('lent').textContent=L?'':K(m.lent);$('got').textContent=L?'':K(m.got);
+  $('lentb').style.width=m.lent/mx*100+'%';$('gotb').style.width=m.got/mx*100+'%';
+  $('facts').innerHTML=L?'':[['Interest in received',K(m.int)],['Still owed to you, today',K(sum(open,l=>l.bal))],['Overdue, today',K(sum(late,l=>l.bal)),late.length]].map(([a,b,c])=>`<div><b class="${c?'bad':''}">${b}</b><span class="mut">${a}</span></div>`).join('');
+  $('empty').innerHTML=!L&&!ls.length?`<div class="empty"><h3>Your book is empty</h3><p class="mut">Add your first loan and this month fills in by itself.</p><div class="r"><button class="go" data-a="new">Add first loan</button>${S.mode==='sample'?'':'<button data-a="sample">See it with sample data</button>'}</div></div>`:'';
+  $('empty0').innerHTML=$('empty').innerHTML;
+  // dashboard
+  const all=sum(ls,l=>l.total),pd=sum(ls,l=>l.paid),pc=all?Math.floor(pd/all*100):0,C=2*Math.PI*50;
+  $('owed').textContent=L?'…':K(sum(open,l=>l.bal));$('owedl').textContent=L?'Loading your book…':`${open.length} unpaid loan${open.length===1?'':'s'}`+(late.length?`, ${late.length} overdue`:'');
+  $('ring').innerHTML=`<title>${pc}% of all money due has been repaid</title><circle cx="62" cy="62" r="50" fill="none" stroke="#ffffff2e" stroke-width="13"/>${pc?`<circle cx="62" cy="62" r="50" fill="none" stroke="#ffd166" stroke-width="13" stroke-linecap="round" stroke-dasharray="${C*pc/100} ${C}" transform="rotate(-90 62 62)"/>`:''}<text x="62" y="66" font-size="27" font-weight="600">${pc}%</text><text x="62" y="83" font-size="14">repaid</text>`;
+  const rem=open.filter(l=>left(l.due)<=2).sort((a,b)=>a.due<b.due?-1:1),nx=open.filter(l=>left(l.due)>2).sort((a,b)=>a.due<b.due?-1:1)[0];
+  $('badge').hidden=!rem.length;$('badge').textContent=rem.length;
+  $('rems').innerHTML=rem.map(l=>{const n=left(l.due);return`<div class="rem ${n<0?'over':'now'}"><div class="r"><b style="overflow-wrap:anywhere">${esc(l.name)}</b><b>${K(l.bal)}</b></div><p class="${n<0?'bad':''}">${when(n)}, ${dn(l.due)}</p><div class="acts"><button class="go" data-rpay="${esc(l.id)}">Record repayment</button><button data-rem="${esc(l.id)}">Copy reminder</button></div></div>`}).join('')||`<div class="rem"><p>${L?'Loading…':nx?`Nothing due in the next 2 days. Next is ${esc(nx.name)}, ${K(nx.bal)} on ${dn(nx.due)}.`:'Nothing due. Loans show here 2 days before their due date.'}</p></div>`;
+  const now=month(cur,ls),was=month(mk(cur,-1),ls),pm=mn(mk(cur,-1),{month:'long'});
+  $('tmh').textContent=mn(cur);
+  $('tiles').innerHTML=[['a','Lent out',K(now.lent),`${pm}: ${K(was.lent)}`],['b','Received',K(now.got),`${pm}: ${K(was.got)}`],['','Interest in received',K(now.int),`${pm}: ${K(was.int)}`],['','Overdue today',K(sum(late,l=>l.bal)),`${late.length} loan${late.length===1?'':'s'}`]].map(([c,a,b,d])=>`<div class="${c}"><span>${a}</span><b>${L?'…':b}</b><span class="mut">${L?'':d}</span></div>`).join('');
+  const six=[5,4,3,2,1,0].map(i=>mk(cur,-i)).map(k=>[k,month(k,ls)]),top=Math.max(1,...six.flatMap(([,x])=>[x.lent,x.got]));
+  $('cols').innerHTML=six.map(([k,x])=>`<button data-m="${k}" aria-label="${mn(k)}: lent ${K(x.lent)}, received ${K(x.got)}"><span class="c"><i style="height:${x.lent/top*100}%"></i><i style="height:${x.got/top*100}%"></i></span>${mn(k,{month:'short'})}</button>`).join('');
+  const W={};for(const l of open){const w=W[l.name.trim().toLowerCase()]??={n:l.name,b:0,late:false};w.b=r2(w.b+l.bal);w.late||=l.st==='late'}
+  const ow=Object.values(W).sort((a,b)=>b.b-a.b).slice(0,5);
+  $('owe').innerHTML=ow.map(w=>`<button class="owe" data-who="${esc(w.n)}"><span class="r"><span style="overflow-wrap:anywhere">${esc(w.n)}${w.late?' <span class="bad">overdue</span>':''}</span><b style="font-weight:600">${K(w.b)}</b></span><span class="t ${w.late?'late':''}" style="display:block"><i style="width:${w.b/ow[0].b*100}%"></i></span></button>`).join('')||`<p class="mut">${L?'Loading…':'Nobody owes you right now.'}</p>`;
+  const end=S.m<mk(cur,-5)?S.m:cur,ms=[0,1,2,3,4,5].map(i=>mk(end,-i)).map(k=>[k,month(k,ls)]),mm=Math.max(1,...ms.flatMap(([,x])=>[x.lent,x.got]));
+  $('months').innerHTML=ms.map(([k,x])=>`<button class="mon" data-m="${k}" aria-pressed="${k===S.m}"><span>${mn(k,{month:'short'})}<br><span class="mut">${k.slice(0,4)}</span></span><span><span class="bar" style="display:block;width:${x.lent/mm*100}%"></span><span class="bar in" style="display:block;width:${x.got/mm*100}%"></span></span><span>Lent ${K(x.lent)}<br>Received ${K(x.got)}</span></button>`).join('');
+  $('acth').textContent='Activity in '+mn(S.m,{month:'long'});
+  const act=[...m.out.map(l=>({d:l.date,id:l.id,n:l.name,t:'Lent',a:l.amt})),...m.inn.map(p=>({d:p.date,id:p.l.id,n:p.l.name,t:'Received'+(p.how?', '+p.how:''),a:p.amt}))].sort((a,b)=>a.d<b.d?1:-1);
+  $('act').innerHTML=act.map(a=>`<button class="row" data-loan="${esc(a.id)}"><span><b>${esc(a.n)}</b><span class="mut">${dn(a.d)}</span></span><span><b>${K(a.a)}</b><span class="mut">${esc(a.t)}</span></span></button>`).join('')||`<p class="mut">Nothing lent or received this month.</p>`;
+  $('csv').hidden=!dl||!ls.length;$('copy').disabled=L;
+  // loans
+  const F={open:['Unpaid',l=>l.st!=='paid'],late:['Overdue',l=>l.st==='late'],paid:['Settled',l=>l.st==='paid'],all:['All',()=>true]};
+  $('fil').innerHTML=Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" aria-pressed="${k===S.f}">${t} ${ls.filter(f).length}</button>`).join('');
+  const q=S.q.trim().toLowerCase(),hit=ls.filter(F[S.f][1]).filter(l=>(l.name+' '+(l.phone||'')).toLowerCase().includes(q)).sort((a,b)=>S.f==='paid'||S.f==='all'?(a.date<b.date?1:-1):(a.due>b.due?1:-1));
+  $('list').innerHTML=hit.map(l=>`<button class="row" data-loan="${esc(l.id)}"><span><b>${esc(l.name)}</b><span class="${l.st==='late'?'bad':'mut'}">${l.st==='paid'?'Settled':(l.st==='late'?'Overdue since ':'Due ')+dn(l.due)}</span></span><span><b>${K(l.st==='paid'?l.total:l.bal)}</b><span class="mut">${l.st==='paid'?'repaid':'of '+K(l.total)}</span></span></button>`).join('')||`<p class="mut" style="padding:20px 0">${L?'Loading…':'No loans match.'}</p>`;
+  // people
+  const P={};for(const l of ls)(P[l.name.trim().toLowerCase()]??=[]).push(l);
+  $('ppl').innerHTML=Object.values(P).map(a=>({n:a[0].name,c:a.length,lent:sum(a,l=>l.amt),paid:sum(a,l=>l.paid),bal:sum(a,l=>l.bal),late:a.some(l=>l.st==='late')})).sort((a,b)=>b.bal-a.bal).map(p=>`<button class="row" data-who="${esc(p.n)}"><span><b>${esc(p.n)}</b><span class="mut">${p.c} loan${p.c>1?'s':''}, lent ${K(p.lent)}, repaid ${K(p.paid)}</span></span><span><b class="${p.late?'bad':''}">${K(p.bal)}</b><span class="mut">${p.late?'includes overdue':'balance'}</span></span></button>`).join('')||`<p class="mut">${L?'Loading…':'Borrowers appear here once you add a loan.'}</p>`;
+  if(dlg?.k==='view'){if(ls.some(l=>l.id===dlg.id))view(dlg.id);else if(!L)shut()}
+}
+
+// ---- sheets
+const show=(k,id,h)=>{dlg={k,id};$('dlg').innerHTML=h;if(!$('dlg').open)$('dlg').showModal()};
+const shut=()=>{dlg=null;if($('dlg').open)$('dlg').close()};
+const head=t=>`<div class="r"><h1>${t}</h1><button type="button" data-a="close">Close</button></div>`;
+function view(id){
+  const l=loans().find(x=>x.id===id);if(!l)return;
+  show('view',id,head(esc(l.name))+`<p style="font-size:44px;font-weight:500;line-height:1.1;margin-top:10px">${K(l.bal)}</p><p class="${l.st==='late'?'bad':'mut'}">${l.st==='paid'?'Settled in full':l.st==='late'?'left to pay, overdue since '+dn(l.due):'left to pay by '+dn(l.due)}</p>
+  <div class="scale" style="padding-bottom:10px"><div style="background:var(--line)"><div class="bar in" style="width:${Math.min(100,l.total?l.paid/l.total*100:0)}%"></div></div></div>
+  <p class="mut" style="margin-top:8px">Lent ${K(l.amt)} on ${dn(l.date)}. With ${+l.rate||0}% interest, ${K(l.total)} to repay. ${K(l.paid)} received.</p>
+  ${l.phone?`<p>Phone: ${esc(l.phone)}</p>`:''}${l.note?`<p style="overflow-wrap:anywhere">${esc(l.note)}</p>`:''}
+  <div class="acts">${l.bal>0?`<button class="go" data-a="pay">Record repayment</button><button data-a="remind">Copy reminder</button><button data-a="ics">Add to calendar</button>`:''}<button data-a="edit">Edit loan</button><button data-a="dell" class="bad">Delete loan</button></div>
+  <h2>Repayments</h2>${l.pays.map(p=>`<div class="row"><span><b>${K(p.amt)}</b><span class="mut">${dn(p.date)}${p.how?', '+esc(p.how):''}</span></span><button data-a="delp" data-p="${esc(p.id)}" aria-label="Remove repayment of ${K(p.amt)}">Remove</button></div>`).join('')||'<p class="mut">None yet.</p>'}`)}
+function loanForm(id){
+  const l=id&&loans().find(x=>x.id===id),v=l||{rate:localRate(),date:today(),due:day(today(),30)};
+  const names=[...new Set(loans().map(x=>x.name))];
+  show('loan',id,head(l?'Edit loan':'New loan')+`<form class="f" id="form" autocomplete="off" novalidate>
+  <label class="w">Borrower<input id="name" list="names" maxlength="80" value="${esc(v.name)}"></label><datalist id="names">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <label class="w">Phone (optional)<input id="phone" type="tel" maxlength="30" value="${esc(v.phone)}"></label>
+  <label>Amount lent (K)<input id="amt" type="number" inputmode="decimal" min="0" step="any" value="${esc(v.amt)}"></label>
+  <label>Interest, flat (%)<input id="rate" type="number" inputmode="decimal" min="0" step="any" value="${esc(v.rate)}"></label>
+  <label>Date lent<input id="date" type="date" max="${today()}" value="${esc(v.date)}"></label>
+  <label>Due date<input id="due" type="date" value="${esc(v.due)}"></label>
+  <label class="w">Note (optional)<input id="lnote" maxlength="300" value="${esc(v.note)}"></label>
+  <div class="tot w r"><span>To repay</span><b id="tot"></b></div><p id="rmd" class="mut w"></p><p id="err" class="bad w" role="alert"></p>
+  <button class="go w" id="save">${l?'Save changes':'Save loan'}</button></form>`);tot()}
+function payForm(id){
+  const l=loans().find(x=>x.id===id);if(!l)return;
+  show('pay',id,head('Repayment')+`<p class="mut">${esc(l.name)} owes ${K(l.bal)}.</p><form class="f" id="form" autocomplete="off" novalidate>
+  <label class="w">Amount received (K)<input id="pamt" type="number" inputmode="decimal" min="0" step="any"></label>
+  <button type="button" class="w" data-a="full">Use full balance, ${K(l.bal)}</button>
+  <label>Date received<input id="pdate" type="date" max="${today()}" value="${today()}"></label>
+  <label>Paid by<select id="how"><option>Mobile money</option><option>Cash</option><option>Bank transfer</option><option>Other</option></select></label>
+  <p id="err" class="bad w" role="alert"></p><button class="go w" id="save">Save repayment</button></form>`)}
+const localRate=()=>{try{return localStorage.getItem('rate')??'0'}catch{return'0'}};
+const tot=()=>{if($('tot'))$('tot').textContent=K(r2((+$('amt').value||0)*(1+(+$('rate').value||0)/100)));if($('rmd')){const d=$('due').value;$('rmd').textContent=!d?'':left(d)>2?`Reminder on ${dn(day(d,-2))}, 2 days before it is due.`:'Shows in Reminders on Home as soon as you save.'}};
+
+async function submit(){
+  const {k,id}=dlg,val=i=>$(i).value.trim(),bad=(t,f)=>{$('err').textContent=t;$(f)?.focus()};
+  $('err').textContent='';let nid=id||uid(),data;
+  if(k==='loan'){
+    const old=id&&loans().find(x=>x.id===id);
+    // a sheet left open past midnight still saves with the right day
+    const date=!id&&!$('date').dataset.t?today():val('date'),due=!id&&!$('due').dataset.t?day(date||today(),30):val('due');
+    data={name:val('name'),phone:val('phone'),amt:r2(+val('amt')),rate:+val('rate')||0,date,due,note:val('lnote')};
+    if(!data.name)return bad('Enter the borrower’s name.','name');
+    if(!(data.amt>0))return bad('Enter the amount you lent.','amt');
+    if(data.rate<0)return bad('Interest cannot be below 0%.','rate');
+    if(!date||date>today())return bad('Date lent must be today or earlier.','date');
+    if(!due||due<date)return bad('Due date must be on or after the date lent.','due');
+    if(old&&r2(data.amt*(1+data.rate/100))<old.paid)return bad(`${K(old.paid)} is already repaid, so the total cannot be lower than that.`,'amt');
+    if(old&&old.pays.some(p=>p.date<date))return bad('A repayment is dated before this date lent.','date');
+    if(!id)data.pays={};try{localStorage.setItem('rate',data.rate)}catch{}
+  }else{
+    const l=loans().find(x=>x.id===id);if(!l)return shut();
+    const a=r2(+val('pamt')),d=$('pdate').dataset.t?val('pdate'):today();
+    if(!(a>0))return bad('Enter the amount received.','pamt');
+    if(a>l.bal)return bad(`That is more than the ${K(l.bal)} still owed.`,'pamt');
+    if(!d||d>today()||d<l.date)return bad(`Date must be from ${dn(l.date)} to today.`,'pdate');
+    data={pays:{[uid()]:{amt:a,date:d,how:val('how')}}};
+  }
+  const b=$('save'),was=b.textContent;b.disabled=true;b.textContent='Saving…';
+  try{await put(nid,data,k==='loan'&&!id);toast(k==='loan'?'Loan saved':'Repayment saved');if(dlg?.k===k){id?view(id):shut()}}
+  catch(e){if(b.isConnected){b.disabled=false;b.textContent=was;$('err').textContent=why(e)}else toast(why(e))}
+}
+
+// ---- events
+const twice=(b,t)=>{if(b.dataset.sure)return true;const w=b.textContent;b.dataset.sure=1;b.textContent=t;setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent=w}},4000)};
+function sample(){
+  const t=today(),d=n=>day(t,n);let i=0;const mkL=(name,amt,rate,a,b,...ps)=>({id:'s'+ ++i,name,phone:'',amt,rate,date:d(a),due:d(b),note:'',pays:Object.fromEntries(ps.map(([n,x,how],j)=>['p'+j,{date:d(n),amt:x,how:how||'Mobile money'}]))});
+  mem=[mkL('Mutale B.',1500,20,-4,26),mkL('Chipo N.',800,20,-18,2,[-3,400]),mkL('Joseph T.',3000,15,-48,-6,[-25,1500],[-8,700,'Cash']),mkL('Bwalya K.',600,20,-62,-32,[-34,720]),mkL('Natasha P.',2000,20,-95,-60,[-70,1200],[-58,1200,'Cash']),mkL('Mutale B.',1000,20,-130,-100,[-101,1200])];
+  S.mode='sample';render();scrollTo(0,0)}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(D.tab){S.tab=D.tab;render();scrollTo(0,0)}
+  else if(D.rpay)payForm(D.rpay);
+  else if(D.rem)copy(msg(loans().find(l=>l.id===D.rem)),'Reminder copied. Paste it into WhatsApp or SMS.');
+  else if(D.m){S.m=D.m;S.tab='month';render();scrollTo(0,0)}
+  else if(D.f){S.f=D.f;render()}
+  else if(D.loan)view(D.loan);
+  else if(D.who){S.tab='loans';S.f='all';S.q=$('q').value=D.who;render();scrollTo(0,0)}
+  else if(b.id==='prev'||b.id==='next'){S.m=mk(S.m,b.id==='prev'?-1:1);render()}
+  else if(b.id==='add'||D.a==='new')loanForm();
+  else if(b.id==='exit'){mem=[];S.mode=S.real;render()}
+  else if(D.a==='sample')sample();
+  else if(D.a==='close')shut();
+  else if(D.a==='pay')payForm(dlg.id);
+  else if(D.a==='edit')loanForm(dlg.id);
+  else if(D.a==='full')$('pamt').value=loans().find(l=>l.id===dlg.id).bal;
+  else if(D.a==='ics'){const l=loans().find(x=>x.id===dlg.id);standalone.calendar(l,K(l.bal));toast('Open the file to add an alert 2 days before')}
+  else if(D.a==='remind'){const l=loans().find(x=>x.id===dlg.id);copy(msg(l),'Reminder copied. Paste it into WhatsApp or SMS.')}
+  else if(D.a==='dell'){if(twice(b,'Tap again to delete')){const id=dlg.id;shut();try{await del(id);toast('Loan deleted')}catch(x){toast(why(x))}}}
+  else if(D.a==='delp'){if(twice(b,'Tap again'))try{await put(dlg.id,{pays:{[D.p]:null}});toast('Repayment removed')}catch(x){toast(why(x))}}
+  else if(b.id==='copy'){const ls=loans(),m=month(S.m,ls);copy(`${mn(S.m)}\nLent out: ${K(m.lent)} (${m.out.length} loan${m.out.length===1?'':'s'})\nReceived: ${K(m.got)}\nInterest in received: ${K(m.int)}\nReceived minus lent: ${K(m.net)}\nStill owed as of ${dn(today())}: ${K(sum(ls.filter(l=>l.bal>0),l=>l.bal))}`,'Summary copied')}
+  else if(b.id==='csv'){
+    const c=x=>{x=String(x??'');if(typeof x==='string'&&/^[=+\-@]/.test(x))x="'"+x;return'"'+x.replace(/"/g,'""')+'"'};
+    const rows=[['Date','Type','Borrower','Phone','Amount (K)','Interest %','Due date','Paid by']];
+    for(const l of loans()){rows.push([l.date,'Lent',l.name,l.phone,l.amt,l.rate,l.due,'']);for(const p of l.pays)rows.push([p.date,'Received',l.name,l.phone,p.amt,'','',p.how])}
+    const h=rows.shift();rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+    try{await dl.save({filename:'loan-book-'+today()+'.csv',data:'\ufeff'+[h,...rows].map(r=>r.map(c).join(',')).join('\r\n')})}catch{toast('The file was not saved')}}
+});
+$('q').addEventListener('input',e=>{S.q=e.target.value;render()});
+const touched=e=>{if(/^(date|due|pdate)$/.test(e.target.id)){e.target.dataset.t=1;if(e.target.id==='date'&&!dlg?.id&&!$('due').dataset.t&&e.target.value)$('due').value=day(e.target.value,30)}
+  if(e.target.id==='name'&&!$('phone').value){const l=loans().find(x=>x.name===e.target.value&&x.phone);if(l)$('phone').value=l.phone}tot()};
+$('dlg').addEventListener('input',touched);
+$('dlg').addEventListener('submit',e=>{e.preventDefault();submit()});
+$('dlg').addEventListener('close',()=>dlg=null);
+
+// ---- keep place and half-typed forms when the page updates itself
+H?.snapshot?.(()=>({S:{tab:S.tab,m:S.m,q:S.q,f:S.f},dlg:dlg&&{...dlg,v:[...$('dlg').querySelectorAll('input,select')].map(i=>[i.id,i.value,i.dataset.t||''])}}));
+function resume(){if(!pend||S.mode==='load')return;const p=pend;if(p.id&&!loans().some(l=>l.id===p.id))return;pend=null;
+  ({view,loan:loanForm,pay:payForm})[p.k]?.(p.id);for(const[i,v,t]of p.v||[])if($(i)){$(i).value=v;if(t)$(i).dataset.t=t}tot()}
+
+function start(d){
+  if(d?.S)Object.assign(S,d.S);pend=d?.dlg||null;$('q').value=S.q;render();
+  const go=m=>{S.real=m;if(S.mode!=='sample')S.mode=m;render();resume()};
+  const slow=setTimeout(()=>{S.warn='Your book is taking long to load. Check your connection.';render()},10000);
+  const ok=()=>{clearTimeout(slow);S.warn=''};
+  (async()=>{
+    try{
+      const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]),id=await user?.id();
+      if(!db||!id){ok();return go('temp')}
+      col=db.collection('data/users/'+id);
+      col.onSnapshot(s=>{live=s.docs.map(x=>({...x.data(),id:x.id})).filter(l=>typeof l.name==='string'&&typeof l.date==='string'&&typeof l.due==='string');
+        if(s.metadata.fromCache&&!live.length)return;if(!s.metadata.fromCache)ok();go('live')},
+        ()=>{ok();S.warn='Connection to your saved book was lost. Close and reopen the app.';render()});
+    }catch{ok();go('temp')}
+  })();
+  window.claude?.use?.('downloads').then(x=>{dl=x;render()}).catch(()=>{});
+}
+H?.ready?H.ready(start):start(H?.data);
+}
+</script>
+</body>
+</html>
