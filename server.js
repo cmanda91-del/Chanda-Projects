@@ -136,7 +136,7 @@ http.createServer(async(rq,rs)=>{try{
  if(p==='/healthz'){one('SELECT 1 x');rs.end('ok');return}
  if(p.startsWith('/api/'))return await api(rq,rs,u,p);
  if(p==='/'){if(who(rq))return file(rq,rs,'index.html');rs.writeHead(302,{Location:'/login','Cache-Control':'no-store'});return rs.end()}
- if(p==='/login')return file(rq,rs,'login.html');if(p==='/check')return file(rq,rs,'check.html');
+ if(p==='/login')return file(rq,rs,'login.html');if(p==='/check')return file(rq,rs,'check.html');if(p==='/install')return file(rq,rs,'install.html');
  if(p==='/manifest.webmanifest'){const n=String(setting().name||'Project').replace(/\s+MEAL system$/i,'');return gz(rq,rs,200,TYPE['.webmanifest'],Buffer.from(JSON.stringify({id:'/',name:n+' MEAL system',short_name:(n+' MEAL').slice(0,24),start_url:'/',scope:'/',display:'standalone',background_color:'#070b12',theme_color:'#0b111a',icons:[{src:'/icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/icon-mask.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]})),{'Cache-Control':'no-cache'})}
  const f=p.slice(1);if(PUB.has(f)&&!f.endsWith('.html'))return file(rq,rs,f);rs.writeHead(404);rs.end('Not found')
 }catch(e){if(!(e instanceof Bad))console.error(e);if(!rs.headersSent)rs.writeHead(e.s||500,{'Content-Type':'application/json','Cache-Control':'no-store'});rs.end(JSON.stringify({error:e instanceof Bad?e.message:'Something went wrong. Try again.'}))}}).listen(+E.PORT||3000,'0.0.0.0',()=>console.log('MEAL system listening on',+E.PORT||3000));
