@@ -20,6 +20,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;background:var(--pan);b
 @media(pointer:coarse){button,select,input,textarea{min-height:44px}}@media(max-width:600px){table{font-size:14px}.scroll .name{position:sticky;inset-inline-start:0;width:38vw;background:var(--pan);z-index:1}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start!important;white-space:normal!important}.stack td::before{content:attr(data-l);float:inline-start;width:7.3em;margin-inline-start:-7.8em;color:var(--mut);white-space:normal}.stack td:empty{display:none}}
 @media(min-width:601px) and (max-width:1000px){.stack{display:block;overflow-x:auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.rule{display:flex;flex-wrap:wrap;gap:8px;align-items:end;border:1px solid var(--line);border-radius:6px;padding:10px;margin:0 0 10px}.rule select{max-width:100%;flex:1 1 220px}.rule select[data-k=op]{flex:0 1 160px}.rule input{width:90px}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <style>
 #top{position:fixed;inset:0 0 auto 0;height:48px;display:flex;gap:10px;align-items:center;z-index:13;background:var(--hd);color:#fff;padding:0 16px 0 10px}#top .brand{display:flex;gap:10px;align-items:center;color:#fff;text-decoration:none;font-size:15px;font-weight:500;min-height:44px;flex:1}#top .brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#top .brand svg{flex:none;width:24px;height:24px}#top :focus-visible{outline-color:#fff}#menu{display:none;border:0;background:none;color:#fff;place-items:center;padding:8px}#puser{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#467e9e;background:#1d4b70;color:#fff;font-weight:500;font-size:14px;text-decoration:none;flex:none}#puser[hidden]{display:none}
@@ -120,5 +121,6 @@ div.ht:hover{border-color:var(--line)}.gr p{margin:6px 0;max-width:none}.hb i.bR
 <script src="stats.js"></script>
 <script src="engines.js"></script>
 <script src="vis.js"></script>
+<script src="export.js"></script>
 <script src="app.js"></script>
 </body></html>
