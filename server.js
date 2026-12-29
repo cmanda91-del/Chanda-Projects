@@ -42,6 +42,13 @@ const enc=t=>{const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-g
 // phone codes: the secret is encrypted, recovery codes are hashed, a used code cannot be used again
 for(const c of['otp TEXT','otpc TEXT','otpl INTEGER DEFAULT 0'])try{db.exec('ALTER TABLE users ADD COLUMN '+c)}catch{}
 if(E.OTP_RESET){const r=run('UPDATE users SET otp=NULL,otpc=NULL,otpl=0 WHERE name=? AND otp IS NOT NULL',E.OTP_RESET);if(r.changes){log('server','phone code reset','users',E.OTP_RESET);console.log('Phone code reset for',E.OTP_RESET)}}
+// a new data set replaces every record once; people, passwords, connections, uploaded files and the change log stay
+(()=>{const f=path.join(HERE,'pamo.json');if(E.KEEP_SEED==='1'||!fs.existsSync(f)||one("SELECT 1 x FROM kv WHERE k='set:pamo'"))return;const S=JSON.parse(fs.readFileSync(f,'utf8')),bf=path.join(BK,'before-pamo.db');if(!fs.existsSync(bf))db.exec(`VACUUM INTO '${bf.replace(/'/g,"''")}'`);
+ tx(()=>{const now=iso(),P0=setting(),keep={};for(const k of['otp','two','open','sla','dueDay'])if(P0[k]!==undefined)keep[k]=P0[k];run('DELETE FROM docs');run('DELETE FROM acts');run("DELETE FROM kv WHERE k LIKE 'seen:%'");run('UPDATE users SET area=NULL WHERE area IS NOT NULL');
+  const t=one("SELECT v FROM kv WHERE k='conn:dhis2'");if(t){let c;try{c=JSON.parse(dec(t.v))}catch{}if(c?.test)run("DELETE FROM kv WHERE k='conn:dhis2'")}
+  for(const[p,d]of Object.entries(S.docs)){const k=p.indexOf('/');run('INSERT INTO docs VALUES(?,?,?,?,?)',p.slice(0,k),p.slice(k+1),JSON.stringify(p==='settings/project'?{...d,sla:14,dueDay:7,...keep}:d),now,'data set')}
+  for(const[id,d]of Object.entries(S.acts))run('INSERT INTO acts VALUES(?,?,?,?,?,?,?)',id,d.site,d.period,d.status,JSON.stringify(d),now,'data set');
+  run('INSERT INTO kv VALUES(?,?)','set:pamo',now);log('system','replace all data','system','',null,'PAMO Plus practice data')});O=null;YC.clear();console.log('Data set loaded',Object.keys(S.docs).length,'records,',Object.keys(S.acts).length,'monthly reports')})();
 const PEND=new Map(),rcv=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function okCode(r,c){c=String(c||'').trim();const k=OT.match(dec(r.otp),c.replace(/\s/g,''),r.otpl||0);if(k){run('UPDATE users SET otpl=? WHERE name=?',k,r.name);return'phone'}const h=sha(rcv(c)),L=JSON.parse(r.otpc||'[]');if(rcv(c).length===10&&L.includes(h)){run('UPDATE users SET otpc=? WHERE name=?',JSON.stringify(L.filter(x=>x!==h)),r.name);log(r.name,'recovery code used','users',r.name);return'recovery'}return''}
 const conn=k=>{const r=one('SELECT v FROM kv WHERE k=?','conn:'+k);return r?JSON.parse(dec(r.v)):null};
