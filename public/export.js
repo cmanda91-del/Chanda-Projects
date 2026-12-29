@@ -49,6 +49,9 @@ async function week(f){const{X,run,p,h,li,table,fig,top,doc}=await kit(),K=[...t
  sec('Key updates',f.U,'Nothing was recorded for this week.');if(f.hi.length)sec('Highlights',f.hi);if(f.ch.length)sec('Challenges',f.ch);sec('Needs attention',f.A,'Nothing is overdue.');if(f.su.length)sec('Support needed',f.su);sec('Next week',f.N,'Nothing is scheduled.');
  if(f.pic)K.push(h('Activities in progress'),...fig({...f.pic,t:'Done against planned'}));return doc(f,K)}
 
+/* any list of blocks: headings, text, lists, tables and chart pictures */
+async function blocks(f){const{X,run,p,h,li,table,fig,top,doc}=await kit(),K=top(f);for(const b of f.B){if(b.h)K.push(new X.Paragraph({heading:b.s?X.HeadingLevel.HEADING_2:X.HeadingLevel.HEADING_1,children:[run(b.h+(b.c?': '+b.c[0].toLowerCase():''))]}));if(b.p)K.push(p(b.b?[run(b.b+': ',{bold:true}),run(b.p)]:b.p));if(b.ul)K.push(...b.ul.map(li));if(b.t)K.push(table(b.t.h.map((x,k)=>b.t.n?.includes(k)?[x,1]:x),b.t.w,b.t.r.map(r=>r.map(c=>c?.c?{t:c.t,f:C[c.c]}:c))),p('',{spacing:{after:60}}));if(b.pic)K.push(...fig(b.pic));if(b.note&&!b.pic)K.push(p([run(b.note,{size:18,color:C.mut})]))}return doc(f,K)}
+
 async function slides(f){await load('lib-pptx.js');const Z=new window.PptxGenJS();Z.layout='LAYOUT_WIDE';Z.title=f.title;Z.theme={headFontFace:'Calibri',bodyFontFace:'Calibri'};
  const foot=[{text:{text:(f.title+', '+f.sub).replace(/&/g,'&amp;')+(f.sample?'. Practice data, not real results.':''),options:{x:.6,y:7,w:10.5,h:.3,fontSize:10,color:f.sample?C.warn:C.mut,margin:0}}}];
  Z.defineSlideMaster({title:'Title',background:{color:C.head},objects:[{placeholder:{options:{name:'title',type:'title',x:.8,y:2.1,w:11.7,h:1.5,fontSize:40,bold:true,color:'FFFFFF',align:'left',valign:'bottom',margin:0},text:''}},{placeholder:{options:{name:'body',type:'body',x:.8,y:3.8,w:11.7,h:1.6,fontSize:20,color:'FFFFFF',align:'left',valign:'top',margin:0},text:''}}]});
@@ -86,4 +89,4 @@ async function slides(f){await load('lib-pptx.js');const Z=new window.PptxGenJS(
  pages(f.risks,5).forEach((L,k,P)=>tb(add('Current high risks'+of(P,k)),['Risk','Mitigation','Owner'],[38,42,20],L.map(x=>[cut(x.r,130),cut(x.m,150),x.o])));
  pages(f.next,8).forEach((L,k,P)=>tb(add('Next steps'+of(P,k)),['Action','Owner','Due'],[58,24,20],L.map(x=>[cut(x.n,110),cut(x.o,45),{t:x.d+(x.late?' (overdue)':''),f:x.late?C.R:0}])));
  return Z.write({outputType:'blob'})}
-return{word,week,slides}})();
+return{word,week,blocks,slides}})();
