@@ -35,7 +35,7 @@ export function excelBackup({db,dir,C,orgs,levels,tz}){
  const loc=t=>{if(!t)return'';const s=stamp(new Date(t));return s.day+' '+s.time};
  const RX=/^MEAL-backup-(\d{4}-\d\d-\d\d)(-\d{4})?\.xlsx$/;let busy=null,failed=0,last='';
  async function make(manual){const s=stamp(),name=`MEAL-backup-${s.day}${manual?'-'+s.time.replace(':',''):''}.xlsx`,tmp=path.join(dir,name+'.part');
-  const O=orgs(),L=levels(),on=id=>O.get(id)?.name||id||'',chain=id=>{const a=[];let n=0;while(O.has(id)&&n++<12){a.unshift(O.get(id).name);id=O.get(id).parent}return a};
+  const O=orgs(),L=levels(),on=id=>String(id||'').split(',').map(x=>O.get(x)?.name||x).join(', '),chain=id=>{const a=[];let n=0;while(O.has(id)&&n++<12){a.unshift(O.get(id).name);id=O.get(id).parent}return a};
   const D=Object.fromEntries(Object.keys(NAME).map(c=>[c,all(c)])),by=(c,id)=>D[c].find(r=>r.id===id)?.d,I=D.indicators.map(r=>({...r.d,id:r.id})),IM=new Map(I.map(i=>[i.id,i]));
   const val=(c,k,v)=>v==null?null:Array.isArray(v)?v.map(z=>typeof z==='object'&&z?[z.t,z.who,z.due,z.st].filter(Boolean).join(', '):z).join('\n'):k==='result'||k==='up'?by('results',v)?.code||v:k==='indicator'?IM.get(v)?.code||v:k==='site'||k==='area'?on(v):k==='activity'&&c==='reports'?by('workplan',v)?.activity||v:k==='evaluation'?by('evaluations',v)?.title||v:k==='grant'?by('grants',v)?.ref||v:k==='under'?by('toc',v)?.text||v:k==='file'?v.name||'':typeof v==='boolean'?(v?'Yes':'No'):v;
   const S=[];for(const c in NAME){const R=D[c],K=[];for(const r of R)for(const k in r.d)if(!K.includes(k)&&!['head','map','sample'].includes(k))K.push(k);S.push({name:NAME[c],n:R.length,head:['Record ID',...K.map(lab),'Last saved','Saved by'],rows:R.map(r=>[r.id,...K.map(k=>val(c,k,r.d[k])),loc(r.at),r.who])})}
