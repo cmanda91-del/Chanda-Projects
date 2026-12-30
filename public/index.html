@@ -171,6 +171,12 @@ dialog:has(.pvw){width:min(1080px,calc(100vw - 24px));max-width:none}.pvw .scrol
 @media(max-width:1000px){.c7,.c5{grid-column:1/-1}}
 @media(max-width:640px){#edge{display:none!important}.hero{padding:18px}.hk{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}.hk b{font-size:23px}.qk{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.qk a{flex:none}.pr .row.b{flex-wrap:wrap;gap:2px 16px}.lib>li{grid-template-columns:34px minmax(0,1fr)}.lib>li>.row{grid-column:2;margin-top:8px}main>.seg{display:flex;overflow-x:auto}main>.seg button{flex:1 0 auto}}
 @media print{.qk{display:none}.hk a{color:#000}}
+/* ---------- home tabs ---------- */
+.htabs{display:flex;gap:4px;margin-top:18px;border-bottom:1px solid #ffffff40}.hero .htabs button{background:none!important;color:#dcebf8!important;border:0;border-bottom:3px solid transparent;border-radius:0;font-size:17px;font-weight:500;min-height:46px;padding:0 18px}.hero .htabs button:hover{color:#fff!important}.hero .htabs button[aria-selected=true]{color:#fff!important;font-weight:700;border-bottom-color:#fff}.hero .htabs button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.hk{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:16px}.hk b{font-size:26px}
+.mb{display:inline-block;width:90px;height:8px;border-radius:4px;background:var(--n);overflow:hidden;vertical-align:middle;margin-right:6px}.mb i{display:block;height:100%}.hw{box-shadow:none!important}.hw td .t{text-align:start}
+@media(max-width:1100px){.hk{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.hk{grid-template-columns:repeat(2,minmax(0,1fr))}.hk b{font-size:23px}.hero .htabs button{flex:1;padding:0 8px}}
 </style>
 <main class="w" id="view"><h1>Opening the MEAL system</h1><p class="mut">Loading project records.</p></main></div>
 <dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
