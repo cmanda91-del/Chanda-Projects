@@ -18,4 +18,14 @@ const fig=(vals,k)=>{const j=k.lastIndexOf('.'),x=vals?.[k.slice(0,j)]?.[k.slice
 const agrees=(r,vals)=>{const a=fig(vals,r.a),b=fig(vals,r.b),t=(+r.tol||0)/100;if(a==null||b==null)return null;return r.op==='<'?a<=b*(1+t)+1e-9:Math.abs(a-b)<=Math.max(Math.abs(a),Math.abs(b))*t+1e-9};
 const dueOn=(p,day)=>{let[y,m]=p.split('-').map(Number);if(++m>12){m=1;y++}const z=n=>String(n).padStart(2,'0');return y+'-'+z(m)+'-'+z(Math.min(28,+day||7))};
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-return{rulesFor,fig,agrees,dueOn,parts,due,applies,clean,addTo,one,outliers,slug}})();
+/* how alike two names are, 0 to 1. Above MIN they are matched without asking */
+const MIN=.89,nrm=t=>String(t||'').toLowerCase().replace(/≥|>=/g,' over ').replace(/</g,' under ').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,''),lev=(a,b)=>{let p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]},alike=(a,b)=>{const x=nrm(a),y=nrm(b);if(!x||!y)return 0;return 1-lev(x,y)/Math.max(x.length,y.length)};
+/* DHIS2 writes "ea Lundazi District": the two-letter province code and the level are not part of the name */
+const bare=t=>String(t||'').replace(/^\s*[a-z]{2}\s+(?=[A-Z])/,'').replace(/\b(district|province|provincial)\b/gi,' ').trim();
+/* the best unit for a place; two equally good ones are settled by the area above, or left to a person */
+const bestOrg=(name,parent,L,dist)=>{const D1=dist?L.filter(x=>/\bdistrict\b/i.test(x.n)):[],C1=D1.length?D1:L;let b=null,s=0,tie=false;for(const x of C1){const a=alike(bare(name),bare(x.n));if(a<.75)continue;const t=a+(parent&&alike(bare(parent),bare(x.p))>MIN?.001:0);if(t>s+1e-9){s=t;b=x;tie=false}else if(Math.abs(t-s)<1e-9)tie=true}return b?{x:b,s:Math.min(1,s),tie}:null};
+/* the NMEC weekly facility report, by its own element names */
+const NMEC={u5:'Positive cases < 5 years',o5:'Positive cases ≥ 5 years',rp:'RDT positive cases',rt:'RDT tested cases',mp:'Microscopy positive cases',mt:'Microscopy tested cases'};
+const nmecFind=L=>{const o={};for(const k in NMEC){let b=null,s=0;for(const x of L){const a=alike(NMEC[k],x.n);if(a>s){s=a;b=x}}if(b&&s>MIN)o[k]=b.id}return new Set(Object.values(o)).size===Object.keys(o).length?o:{}};
+const nmecMap=v=>{const j=(...a)=>a.filter(Boolean).join('+'),m={};if(v.u5&&v.o5){m['cases.u']=v.u5;m['cases.o']=v.o5}if(v.rp&&v.rt){const t=v.mp&&v.mt;m['tpr.n']=j(v.rp,t&&v.mp);m['tpr.d']=j(v.rt,t&&v.mt)}return m};
+return{MIN,alike,bestOrg,nmecFind,nmecMap,rulesFor,fig,agrees,dueOn,parts,due,applies,clean,addTo,one,outliers,slug}})();
