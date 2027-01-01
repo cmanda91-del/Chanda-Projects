@@ -1,0 +1,182 @@
+[
+[
+"settings/project",
+"name",
+"226c1b8817050947",
+"Malaria Demo Project"
+],
+[
+"settings/project",
+"donor",
+"4891ebed2be77994",
+"Sample donor"
+],
+[
+"settings/project",
+"goal",
+"9e0e664aeab272e3",
+"Reduce malaria illness and deaths in Eastern, Luapula, Muchinga and Northern Provinces"
+],
+[
+"grants/g1",
+"donor",
+"0bd99d6396d99702",
+"Sample donor"
+],
+[
+"grants/g1",
+"ref",
+"ccbbc4ad12f2bc0e",
+"SAMPLE-001"
+],
+[
+"grants/g1",
+"title",
+"ea9f8828cfb8501e",
+"Malaria Demo Project"
+],
+[
+"grants/g1",
+"amount",
+"27ebd292a812c6e8",
+6000000
+],
+[
+"grants/g1",
+"start",
+"6f017ed3fe0c0823",
+"2026-01-01"
+],
+[
+"grants/g1",
+"end",
+"12590aedbc7e967d",
+"2027-12-31"
+],
+[
+"grants/g1",
+"note",
+"2ffc4183e6629a10",
+"Invented grant for practice. All figures in this system are practice data"
+],
+[
+"grants/g1",
+"sample",
+"",
+true
+],
+[
+"indicators/chw",
+"baseSource",
+"16ddd37ed6ca2bcd",
+"No published baseline found for the four provinces"
+],
+[
+"indicators/chwtr",
+"baseSource",
+"89f968a94fad6669",
+"No published baseline found for the four provinces"
+],
+[
+"indicators/agents",
+"baseSource",
+"08e0d8eebb8ebce5",
+"No published baseline found for the four provinces"
+],
+[
+"indicators/mci",
+"baseSource",
+"37dae7a0c0039eee",
+"No published baseline found for the four provinces"
+],
+[
+"workplan/w08",
+"notes",
+"871a0aa579ac548a",
+""
+],
+[
+"evaluations/proccm",
+"title",
+"91c15c7fa4ee83e1",
+"Home screening study, Chadiza (practice example)"
+],
+[
+"evaluations/proccm",
+"method",
+"248921641f643a06",
+"Two-arm comparison, invented for practice"
+],
+[
+"evaluations/proccm",
+"start",
+"d3302447d59cca54",
+"2025-02-03"
+],
+[
+"evaluations/proccm",
+"end",
+"18c164a8606ab120",
+"2025-11-28"
+],
+[
+"evaluations/proccm",
+"lead",
+"04cad4f09057de50",
+"Sample research partner"
+],
+[
+"evaluations/proccm",
+"findings",
+"8848551d79e04151",
+"Practice example: malaria fell by a similar amount in both groups, and communities preferred home visits"
+],
+[
+"evaluations/proccm",
+"link",
+"ca45631df75e3ec4",
+""
+],
+[
+"evaluations/proccm",
+"sample",
+"",
+true
+],
+[
+"learning/l00",
+"date",
+"21f08347ebc7528a",
+"2025-12-10"
+],
+[
+"learning/l00",
+"finding",
+"eb5f3c912fff9a59",
+"Practice example: home screening did not lower malaria more than standard community care, but people preferred it"
+],
+[
+"learning/l00",
+"sample",
+"",
+true
+],
+[
+"toc/a2",
+"evidence",
+"49a5c299d4a3ff82",
+"Checked at each annual review"
+],
+[
+"toc/a2",
+"holds",
+"ab528706e5a2edeb",
+"Not checked"
+],
+[
+"toc/a3",
+"evidence",
+"2f8fec442dc2e74c",
+"Practice example: the Chadiza study found that communities preferred home visits"
+]
+]
